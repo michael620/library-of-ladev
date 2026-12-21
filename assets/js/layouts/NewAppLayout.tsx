@@ -1,4 +1,4 @@
-import { useState, useMemo, type ReactNode } from 'react';
+import { useState, useMemo, useEffect, type ReactNode } from 'react';
 import { ThemeProvider, createTheme, styled } from '@mui/material/styles';
 import Box from '@mui/material/Box';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -9,15 +9,25 @@ import Typography from '@mui/material/Typography';
 import AppBar from '@mui/material/AppBar';
 import HomeIcon from '@mui/icons-material/Home';
 import MenuIcon from '@mui/icons-material/Menu';
+import SearchIcon from '@mui/icons-material/Search';
+import BookmarkIcon from '@mui/icons-material/Bookmark';
+import ApiIcon from '@mui/icons-material/Api';
+import HelpIcon from '@mui/icons-material/Help';
+import InfoIcon from '@mui/icons-material/Info';
 import IconButton from '@mui/material/IconButton';
 import { Link as InertiaLink, router } from '@inertiajs/react';
 import Link from '@mui/material/Link';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
-import AboutDialog from '@/components/AboutDialog';
+import AboutDialog, { type AboutTab } from '@/components/AboutDialog';
+import HelpDialog from '@/components/HelpDialog';
 import NavDrawer, { type NavItem } from '@/components/NavDrawer';
 
 const Offset = styled('div')(({ theme }) => theme.mixins.toolbar);
+
+const HELP_HASH = '#help';
+const ABOUT_HASH = '#about';
+const ABOUT_CREDITS_HASH = '#about-credits'; // opens About on the Credits tab (VOD channels)
 
 export interface NewAppLayoutProps {
   children: ReactNode;
@@ -27,7 +37,44 @@ export default function NewAppLayout({ children }: NewAppLayoutProps) {
   const prefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
   const [isDarkMode] = useState<boolean>(prefersDarkMode ? true : false);
   const [aboutDialogOpen, setAboutDialogOpen] = useState<boolean>(false);
+  const [aboutTab, setAboutTab] = useState<AboutTab>(0);
   const [navOpen, setNavOpen] = useState<boolean>(false);
+  const [helpDialogOpen, setHelpDialogOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const openFromHash = () => {
+      if (window.location.hash === HELP_HASH) setHelpDialogOpen(true);
+      const aboutTabs: Record<string, AboutTab> = { [ABOUT_HASH]: 0, [ABOUT_CREDITS_HASH]: 1 };
+      const tab = aboutTabs[window.location.hash];
+      if (tab !== undefined) {
+        setAboutTab(tab);
+        setAboutDialogOpen(true);
+      }
+    };
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
+    return () => window.removeEventListener('hashchange', openFromHash);
+  }, []);
+
+  // Drop `#help` / `#about` on close, so the same link can open the dialog again.
+  const clearHash = (hash: string) => {
+    if (window.location.hash === hash) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search
+      );
+    }
+  };
+  const closeHelpDialog = () => {
+    setHelpDialogOpen(false);
+    clearHash(HELP_HASH);
+  };
+  const closeAboutDialog = () => {
+    setAboutDialogOpen(false);
+    clearHash(ABOUT_HASH);
+    clearHash(ABOUT_CREDITS_HASH);
+  };
   const theme = useMemo(
     () =>
       createTheme({
@@ -44,11 +91,19 @@ export default function NewAppLayout({ children }: NewAppLayoutProps) {
   };
 
   const navItems: NavItem[] = [
-    { label: 'Home', href: '/' },
-    { label: 'Search', href: '/search' },
-    { label: 'Bookmarks', href: '/bookmarks' },
-    { label: 'API', href: '/docs' },
-    { label: 'About', onClick: () => setAboutDialogOpen(true) },
+    { label: 'Home', icon: <HomeIcon />, href: '/' },
+    { label: 'Search', icon: <SearchIcon />, href: '/search' },
+    { label: 'Bookmarks', icon: <BookmarkIcon />, href: '/bookmarks' },
+    { label: 'API', icon: <ApiIcon />, href: '/docs', external: true },
+    { label: 'Help', icon: <HelpIcon />, onClick: () => setHelpDialogOpen(true) },
+    {
+      label: 'About',
+      icon: <InfoIcon />,
+      onClick: () => {
+        setAboutTab(0);
+        setAboutDialogOpen(true);
+      },
+    },
   ];
 
   const handleNavItemClick = (item: NavItem) => {
@@ -108,6 +163,8 @@ export default function NewAppLayout({ children }: NewAppLayoutProps) {
               </Typography>
             </Toolbar>
           </AppBar>
+          <HelpDialog open={helpDialogOpen} onClose={closeHelpDialog} />
+          <AboutDialog open={aboutDialogOpen} onClose={closeAboutDialog} initialTab={aboutTab} />
           <NavDrawer
             open={navOpen}
             onClose={() => setNavOpen(false)}
@@ -134,53 +191,32 @@ export default function NewAppLayout({ children }: NewAppLayoutProps) {
                   Site Map
                 </Typography>
                 <Box textAlign="left" display="flex" flexDirection="row" gap={2}>
-                  <Link
-                    component={InertiaLink}
-                    variant="caption"
-                    href="/"
-                    color="inherit"
-                    underline="hover"
-                  >
-                    Home
-                  </Link>
-                  <Link
-                    component={InertiaLink}
-                    variant="caption"
-                    href="/search"
-                    color="inherit"
-                    underline="hover"
-                  >
-                    Search
-                  </Link>
-                  <Link
-                    component={InertiaLink}
-                    variant="caption"
-                    href="/bookmarks"
-                    color="inherit"
-                    underline="hover"
-                  >
-                    Bookmarks
-                  </Link>
-                  <Link
-                    component="button"
-                    variant="caption"
-                    color="inherit"
-                    underline="hover"
-                    onClick={() => setAboutDialogOpen(true)}
-                    sx={{ background: 'none', border: 'none', p: 0, cursor: 'pointer' }}
-                  >
-                    About
-                  </Link>
-                  <Link
-                    component={InertiaLink}
-                    variant="caption"
-                    href="/docs"
-                    color="inherit"
-                    underline="hover"
-                  >
-                    API
-                  </Link>
-                  <AboutDialog open={aboutDialogOpen} onClose={() => setAboutDialogOpen(false)} />
+                  {navItems.map((item) =>
+                    item.href ? (
+                      <Link
+                        key={item.label}
+                        component={item.external ? 'a' : InertiaLink}
+                        variant="caption"
+                        href={item.href}
+                        color="inherit"
+                        underline="hover"
+                      >
+                        {item.label}
+                      </Link>
+                    ) : (
+                      <Link
+                        key={item.label}
+                        component="button"
+                        variant="caption"
+                        color="inherit"
+                        underline="hover"
+                        onClick={item.onClick}
+                        sx={{ background: 'none', border: 'none', p: 0, cursor: 'pointer' }}
+                      >
+                        {item.label}
+                      </Link>
+                    )
+                  )}
                 </Box>
               </Box>
             </Box>

@@ -30,6 +30,7 @@ import type {
   TagsMap,
   Video,
 } from '@/types';
+import { searchModeOf, textPartOf } from '@/utils/structuredSearch';
 import AdminEditDialog from '@/components/admin/AdminEditDialog';
 import { groupSources } from '@/utils/groupSources';
 import type { GroupedSources } from '@/utils/groupSources';
@@ -179,24 +180,25 @@ export default function Search(props: SearchPageProps) {
     [refreshBookmarkState]
   );
 
+  // The canonical query also carries filter tokens (`tag:x`); only its text part means a text search.
+  const searchText = useMemo(
+    () => textPartOf(props.searchParams?.text, searchModeOf(props.searchParams?.isFullTextSearch)),
+    [props.searchParams?.text, props.searchParams?.isFullTextSearch]
+  );
+
   const fetchMoreResults = async () => {
     if (noMoreResultsToFetch || isLoading || !searchResult) return;
     setIsLoading(true);
-    const fetchType: string = props.searchParams?.isFullTextSearch
-      ? FETCH_TYPE.PAGE_FTS
-      : FETCH_TYPE.PAGE;
+    // A filter-only query runs the video search on the server (paged by lastUrl), even with FTS on.
+    const fetchType: string =
+      props.searchParams?.isFullTextSearch && searchText ? FETCH_TYPE.PAGE_FTS : FETCH_TYPE.PAGE;
     const groups: GroupedSources[] = groupSources(searchResult, new Map());
     const distinctGroupCount = groups.length;
     const lastGroupVisible: Video | undefined = groups[groups.length - 1]?.visible;
     const data: Record<string, FormDataConvertible> = {
       text: props.searchParams?.text,
       isFullTextSearch: props.searchParams?.isFullTextSearch,
-      title: props.searchParams?.title,
       isAscending: props.searchParams?.isAscending,
-      startDate: props.searchParams?.startDate,
-      endDate: props.searchParams?.endDate,
-      includeTags: props.searchParams?.includeTags,
-      excludeTags: props.searchParams?.excludeTags,
       fetchType,
       lastFtsIndex: fetchType === FETCH_TYPE.PAGE_FTS ? distinctGroupCount : undefined,
       lastUrl: fetchType === FETCH_TYPE.PAGE ? lastGroupVisible?.url : undefined,
@@ -226,11 +228,6 @@ export default function Search(props: SearchPageProps) {
       videoUrl: url,
       text: props.searchParams?.text,
       isFullTextSearch: props.searchParams?.isFullTextSearch,
-      title: props.searchParams?.title,
-      startDate: props.searchParams?.startDate,
-      endDate: props.searchParams?.endDate,
-      includeTags: props.searchParams?.includeTags,
-      excludeTags: props.searchParams?.excludeTags,
       fetchAll,
     };
     router.visit(props.isAdmin ? '/admin' : '/search', {
@@ -367,7 +364,7 @@ export default function Search(props: SearchPageProps) {
       <Paper elevation={1}>
         <SearchList
           searchResult={searchResult}
-          text={props.searchParams?.text}
+          text={searchText}
           onFetchMoreResults={onFetchMoreResults}
           noMoreResultsToFetch={noMoreResultsToFetch}
           showTags={showTags}

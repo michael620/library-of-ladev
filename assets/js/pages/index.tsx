@@ -71,10 +71,13 @@ export default function Index() {
               <Link
                 align="center"
                 component={InertiaLink}
-                href="/search?text=&includeTags[]=Themed&includeTags[]=Neuro&includeTags[]=Evil"
+                href="/search?text=tag%3AThemed%20tag%3ANeuro%20tag%3AEvil"
               >
-                With tags: <Typography variant="overline">Themed stream + Neuro + Evil</Typography>
+                With tags: <Typography variant="overline">tag:Themed tag:Neuro tag:Evil</Typography>
               </Link>
+              <Typography align="center">
+                See <Link href="#help">help</Link> for the full search syntax
+              </Typography>
             </Stack>
           </CardContent>
         </Card>

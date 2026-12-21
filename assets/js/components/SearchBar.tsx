@@ -1,37 +1,35 @@
-import { useState } from 'react';
-import TextField from '@mui/material/TextField';
+import { useRef, useState } from 'react';
 import IconButton from '@mui/material/IconButton';
 import Switch from '@mui/material/Switch';
 import HelpIcon from '@mui/icons-material/Help';
-import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule';
 import CloseIcon from '@mui/icons-material/Close';
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import { router } from '@inertiajs/react';
 import type { FormDataConvertible } from '@inertiajs/core';
-import TuneIcon from '@mui/icons-material/Tune';
 import SettingsIcon from '@mui/icons-material/Settings';
-import SortIcon from '@mui/icons-material/Sort';
 import Popper from '@mui/material/Popper';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ClickAwayListener from '@mui/material/ClickAwayListener';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Typography from '@mui/material/Typography';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
-import CardActions from '@mui/material/CardActions';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
-import SearchBarBase from '@/components/SearchBarBase';
-import CustomAutocomplete from '@/components/CustomAutocomplete';
+import SearchQueryInput, { type SearchQueryInputHandle } from '@/components/SearchQueryInput';
+import FilterChipRow from '@/components/FilterChipRow';
+import SearchFilterPopper from '@/components/SearchFilterPopper';
 import HelpDialog from '@/components/HelpDialog';
-import dayjs, { type Dayjs } from 'dayjs';
-import type { SearchParams, TagsMap } from '@/types';
-
-const minDate = dayjs('2022-12-19');
-const maxDate = dayjs();
+import {
+  addFilterToken,
+  astToModel,
+  emptyFilters,
+  emptyModel,
+  modelToText,
+  parseQuery,
+  removeFilterChip,
+  searchModeOf,
+  serializeQuery,
+} from '@/utils/structuredSearch';
+import type { FilterChip, FilterToken, Filters, SearchParams, TagsMap, TextModel } from '@/types';
 
 export interface SearchBarProps {
   isLoading: boolean;
@@ -46,6 +44,30 @@ export interface SearchBarProps {
   isAdmin?: boolean;
 }
 
+interface InitialQuery {
+  model: TextModel;
+  filters: Filters;
+  /** The raw query when it doesn't parse, so the user can fix it in the input. */
+  rawText: string;
+  error: string | null;
+}
+
+/** Splits the query from the server into text chips and filter chips. */
+function initialQuery(searchParams: SearchParams | undefined): InitialQuery {
+  const mode = searchModeOf(searchParams?.isFullTextSearch);
+  const text = searchParams?.text ?? '';
+  const parsed = parseQuery(text, { mode });
+  if (parsed.error) {
+    return { model: emptyModel(), filters: emptyFilters(), rawText: text, error: parsed.error };
+  }
+  return {
+    model: astToModel(parsed.ast, { mode }),
+    filters: parsed.filters,
+    rawText: '',
+    error: null,
+  };
+}
+
 export default function SearchBar(props: SearchBarProps) {
   const {
     isLoading,
@@ -57,79 +79,48 @@ export default function SearchBar(props: SearchBarProps) {
     setShowMatchPreviews,
     isAdmin,
   } = props;
+  const [initial] = useState<InitialQuery>(() => initialQuery(props.searchParams));
   const [isFullTextSearch, setIsFullTextSearch] = useState<boolean>(
     props.searchParams?.isFullTextSearch || false
   );
-  const [title, setTitle] = useState<string>(props.searchParams?.title || '');
+  const mode = searchModeOf(isFullTextSearch);
   const [isAscending, setIsAscending] = useState<boolean>(props.searchParams?.isAscending || false);
-  const [startDate, setStartDate] = useState<Dayjs | null>(
-    props.searchParams?.startDate ? dayjs(props.searchParams?.startDate) : null
-  );
-  const [endDate, setEndDate] = useState<Dayjs | null>(
-    props.searchParams?.endDate ? dayjs(props.searchParams?.endDate) : null
-  );
-  const [includeTags, setIncludeTags] = useState<string[]>(props.searchParams?.includeTags || []);
-  const [excludeTags, setExcludeTags] = useState<string[]>(props.searchParams?.excludeTags || []);
-  const [text, setText] = useState<string>(props.searchParams?.text || '');
-  const [disabled, setDisabled] = useState<boolean>(false);
+  const [model, setModel] = useState<TextModel>(initial.model);
+  const [filters, setFiltersState] = useState<Filters>(initial.filters);
+  // Filter tokens typed in the box and an Enter in the same event must see the same filters.
+  const filtersRef = useRef<Filters>(initial.filters);
+  const inputRef = useRef<SearchQueryInputHandle | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(initial.error);
   const [isHelpDialogOpen, setIsHelpDialogOpen] = useState<boolean>(false);
-  const [advancedSearchAnchorEl, setAdvancedSearchAnchorEl] = useState<HTMLElement | null>(null);
+  const [filterAnchorEl, setFilterAnchorEl] = useState<HTMLElement | null>(null);
+  const [filterFocusChip, setFilterFocusChip] = useState<FilterChip | null>(null);
   const [settingsAnchorEl, setSettingsAnchorEl] = useState<HTMLElement | null>(null);
+
+  const setFilters = (next: Filters) => {
+    filtersRef.current = next;
+    setFiltersState(next);
+  };
 
   const toggleSettings = (event: React.MouseEvent<HTMLElement>) => {
     setSettingsAnchorEl(settingsAnchorEl ? null : event.currentTarget);
-  };
-  const toggleAdvancedSearch = (event: React.MouseEvent<HTMLElement>) => {
-    setAdvancedSearchAnchorEl(advancedSearchAnchorEl ? null : event.currentTarget);
   };
   const toggleHelpDialog = () => {
     setIsHelpDialogOpen(!isHelpDialogOpen);
   };
   const closeSettings = () => setSettingsAnchorEl(null);
-  const closeAdvancedSearch = () => setAdvancedSearchAnchorEl(null);
+  const closeFilterDialog = () => setFilterAnchorEl(null);
   const onPopperKeyDown = (closeHandler: () => void) => (event: React.KeyboardEvent) => {
     if (event.key === 'Escape') {
       closeHandler();
     }
   };
-  const areFiltersDirty = (): boolean => {
-    const applied: SearchParams = props.searchParams || {};
-    const stagedStart = startDate ? startDate.format('YYYY-MM-DD') : '';
-    const stagedEnd = endDate ? endDate.format('YYYY-MM-DD') : '';
-    const appliedStart = applied.startDate || '';
-    const appliedEnd = applied.endDate || '';
-    const arraysEqual = (a: string[], b: string[]): boolean => {
-      if (a.length !== b.length) return false;
-      const aSorted = [...a].sort();
-      const bSorted = [...b].sort();
-      return aSorted.every((v, i) => v === bSorted[i]);
-    };
-    return (
-      (title || '') !== (applied.title || '') ||
-      Boolean(isAscending) !== Boolean(applied.isAscending) ||
-      Boolean(isFullTextSearch) !== Boolean(applied.isFullTextSearch) ||
-      stagedStart !== appliedStart ||
-      stagedEnd !== appliedEnd ||
-      !arraysEqual(includeTags, applied.includeTags || []) ||
-      !arraysEqual(excludeTags, applied.excludeTags || [])
-    );
-  };
 
-  const isAdvancedSearchOpen = Boolean(advancedSearchAnchorEl);
   const isSettingsOpen = Boolean(settingsAnchorEl);
 
-  const handleReset = () => {
-    setTitle('');
-    setIsAscending(false);
-    setStartDate(null);
-    setEndDate(null);
-    setIncludeTags([]);
-    setExcludeTags([]);
-  };
-  const onChangeTitle = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setTitle(event?.target?.value || '');
-  };
   const onChangeFullTextSearch = (_event: React.SyntheticEvent, checked: boolean) => {
+    // Keep the meaning of the chips: parse in the old mode, show them in the new one.
+    const parsed = parseQuery(modelToText(model), { mode });
+    if (!parsed.error) setModel(astToModel(parsed.ast, { mode: searchModeOf(checked) }));
     setIsFullTextSearch(checked);
   };
   const toggleShowTags = () => {
@@ -141,56 +132,126 @@ export default function SearchBar(props: SearchBarProps) {
     setShowMatchPreviews(!showMatchPreviews);
   };
 
-  const runSearch = (textArg: string) => {
-    if (disabled) {
+  const runSearch = (m: TextModel, f: Filters) => {
+    const parsed = parseQuery(modelToText(m), { mode });
+    if (parsed.error) {
+      setSearchError(parsed.error);
       return;
     }
     setIsHelpDialogOpen(false);
     setIsLoading(true);
     setSettingsAnchorEl(null);
-    setAdvancedSearchAnchorEl(null);
-    const data: SearchParams = { text: textArg };
+    setFilterAnchorEl(null);
+    const data: SearchParams = { text: serializeQuery({ ast: parsed.ast, filters: f }, { mode }) };
     if (isFullTextSearch) {
       data.isFullTextSearch = isFullTextSearch;
     }
-    if (title) {
-      data.title = title;
-    }
     if (isAscending) {
       data.isAscending = true;
-    }
-    if (startDate) {
-      data.startDate = startDate.format('YYYY-MM-DD');
-    }
-    if (endDate) {
-      data.endDate = endDate.format('YYYY-MM-DD');
-    }
-    if (includeTags.length) {
-      data.includeTags = includeTags;
-    }
-    if (excludeTags.length) {
-      data.excludeTags = excludeTags;
     }
     router.visit(isAdmin ? '/admin' : '/search', {
       data: data as Record<string, FormDataConvertible>,
     });
   };
 
-  const settingsAndFiltersComponents = (
+  /** Folds filter tokens into `base`. Returns the first error; tokens that fail are skipped. */
+  const foldTokens = (base: Filters, tokens: FilterToken[]) => {
+    let next = base;
+    let error: string | null = null;
+    for (const token of tokens) {
+      const result = addFilterToken(next, token);
+      if ('error' in result) error = error || result.error;
+      else next = result;
+    }
+    return { filters: next, error };
+  };
+
+  /** Folds filter tokens typed in the box into the filter row. Returns the first error. */
+  const onFilterTokens = (tokens: FilterToken[]): string | null => {
+    const { filters: next, error } = foldTokens(filtersRef.current, tokens);
+    setFilters(next);
+    return error;
+  };
+
+  /**
+   * Runs a search started from the filter row or dialog. Text still being typed in the box is
+   * committed first (as Enter would), so it isn't lost. `nextFilters` gets the current filters
+   * (including tokens the flush just added) and returns the filters to search with.
+   */
+  const runFilterSearch = (nextFilters: (current: Filters, flushed: FilterToken[]) => Filters) => {
+    const flushed = inputRef.current?.flush() ?? { model, ok: true, filterTokens: [] };
+    const next = nextFilters(filtersRef.current, flushed.filterTokens);
+    setFilters(next);
+    if (!flushed.ok) {
+      // The input shows the error; keep the typed text and don't search.
+      setFilterAnchorEl(null);
+      return;
+    }
+    runSearch(flushed.model, next);
+  };
+
+  const onEditFilter = (chip: FilterChip | null, anchorEl: HTMLElement) => {
+    if (filterAnchorEl) {
+      closeFilterDialog();
+      return;
+    }
+    setFilterFocusChip(chip);
+    setFilterAnchorEl(anchorEl);
+  };
+  // The dialog and Clear replace the filters, so tokens typed in the box are re-added on top.
+  const onApplyFilters = (fromDialog: Filters) =>
+    runFilterSearch((_current, flushed) => foldTokens(fromDialog, flushed).filters);
+  const onRemoveFilter = (chip: FilterChip) =>
+    runFilterSearch((current) => removeFilterChip(current, chip));
+  const onClearFilters = () =>
+    runFilterSearch((_current, flushed) => foldTokens(emptyFilters(), flushed).filters);
+
+  return (
     <>
-      <Box display="flex" flexDirection="row" justifyContent="space-between">
-        <Button variant="text" size="small" onClick={toggleSettings} endIcon={<SettingsIcon />}>
+      <SearchQueryInput
+        ref={inputRef}
+        model={model}
+        onModelChange={(m) => {
+          setModel(m);
+          setSearchError(null);
+        }}
+        onFilterTokens={onFilterTokens}
+        mode={mode}
+        onSubmit={(m) => runSearch(m, filtersRef.current)}
+        isLoading={isLoading}
+        showFullSearchBar={showFullSearchBar}
+        initialInputValue={initial.rawText}
+        error={searchError}
+      />
+      <Box
+        display="flex"
+        flexDirection="row"
+        justifyContent="space-between"
+        alignItems="flex-start"
+        sx={{ gap: 1, px: { xs: 2, sm: 0 } }}
+      >
+        <FilterChipRow
+          filters={filters}
+          tags={props.tags}
+          onRemove={onRemoveFilter}
+          onEdit={onEditFilter}
+          onClear={onClearFilters}
+        />
+        <Button
+          variant="text"
+          size="small"
+          onClick={toggleSettings}
+          endIcon={<SettingsIcon />}
+          sx={{ flexShrink: 0 }}
+        >
           Settings
-        </Button>
-        <Button variant="text" size="small" onClick={toggleAdvancedSearch} endIcon={<TuneIcon />}>
-          Filters
         </Button>
       </Box>
       <Popper
         id={isSettingsOpen ? 'settings-popper' : undefined}
         open={isSettingsOpen}
         anchorEl={settingsAnchorEl}
-        placement="bottom-start"
+        placement="bottom-end"
       >
         <ClickAwayListener onClickAway={closeSettings}>
           <Card onKeyDown={onPopperKeyDown(closeSettings)}>
@@ -248,157 +309,20 @@ export default function SearchBar(props: SearchBarProps) {
           </Card>
         </ClickAwayListener>
       </Popper>
-      <Popper
-        id={isAdvancedSearchOpen ? 'advanced-search-popper' : undefined}
-        open={isAdvancedSearchOpen}
-        anchorEl={advancedSearchAnchorEl}
-        placement="bottom-end"
-      >
-        <ClickAwayListener onClickAway={closeAdvancedSearch}>
-          <Card onKeyDown={onPopperKeyDown(closeAdvancedSearch)}>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                runSearch(text);
-              }}
-            >
-              <CardContent>
-                <Box display="flex" justifyContent="flex-end">
-                  <IconButton size="small" onClick={closeAdvancedSearch} aria-label="Close">
-                    <CloseIcon fontSize="small" />
-                  </IconButton>
-                </Box>
-                <Box display="flex" flexDirection="column" justifyContent="start" sx={{ gap: 2 }}>
-                  <Box
-                    display="flex"
-                    flexDirection="row"
-                    justifyContent="space-between"
-                    alignItems="center"
-                    sx={{ gap: 2 }}
-                  >
-                    <TextField fullWidth label={'Title'} onChange={onChangeTitle} value={title} />
-                    <Box
-                      display="flex"
-                      flexDirection="row"
-                      alignItems="center"
-                      sx={{ gap: 1, flexShrink: 0 }}
-                    >
-                      <SortIcon fontSize="small" />
-                      <Typography variant="body2">Sort:</Typography>
-                      <ToggleButtonGroup
-                        size="small"
-                        exclusive
-                        value={isAscending}
-                        onChange={(_event, newValue) => {
-                          if (newValue !== null) setIsAscending(newValue);
-                        }}
-                        aria-label="Sort order"
-                      >
-                        <ToggleButton value={false} aria-label="Newest first">
-                          <ArrowDownwardIcon fontSize="small" sx={{ mr: 0.5 }} />
-                          Newest
-                        </ToggleButton>
-                        <ToggleButton value={true} aria-label="Oldest first">
-                          <ArrowUpwardIcon fontSize="small" sx={{ mr: 0.5 }} />
-                          Oldest
-                        </ToggleButton>
-                      </ToggleButtonGroup>
-                    </Box>
-                  </Box>
-                  <Box
-                    display="flex"
-                    flexDirection="row"
-                    justifyContent="start"
-                    alignItems="center"
-                    sx={{ gap: 2 }}
-                  >
-                    <DatePicker
-                      label="From"
-                      minDate={minDate}
-                      maxDate={maxDate}
-                      views={['year', 'month', 'day']}
-                      onError={(error) => setDisabled(!!error)}
-                      format="YYYY-MM-DD"
-                      value={startDate}
-                      onChange={(newValue) => setStartDate(newValue)}
-                      slotProps={{ popper: { disablePortal: true } }}
-                    />
-                    <HorizontalRuleIcon />
-                    <DatePicker
-                      label="To"
-                      minDate={minDate}
-                      maxDate={maxDate}
-                      views={['year', 'month', 'day']}
-                      onError={(error) => setDisabled(!!error)}
-                      format="YYYY-MM-DD"
-                      value={endDate}
-                      onChange={(newValue) => setEndDate(newValue)}
-                      slotProps={{ popper: { disablePortal: true } }}
-                    />
-                  </Box>
-                  <Box
-                    display="flex"
-                    flexDirection="row"
-                    justifyContent="start"
-                    alignItems="center"
-                    sx={{ gap: 2 }}
-                  >
-                    <CustomAutocomplete
-                      value={includeTags}
-                      setValue={setIncludeTags}
-                      label="Include Tags"
-                      tags={props.tags}
-                    />
-                  </Box>
-                  <Box
-                    display="flex"
-                    flexDirection="row"
-                    justifyContent="start"
-                    alignItems="center"
-                    sx={{ gap: 2 }}
-                  >
-                    <CustomAutocomplete
-                      value={excludeTags}
-                      setValue={setExcludeTags}
-                      label="Exclude Tags"
-                      tags={props.tags}
-                    />
-                  </Box>
-                </Box>
-              </CardContent>
-              <CardActions sx={{ justifyContent: 'end' }}>
-                <Button type="button" onClick={handleReset}>
-                  Reset
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={disabled}
-                  variant={areFiltersDirty() ? 'contained' : 'text'}
-                  color="primary"
-                  sx={{ minWidth: 88 }}
-                >
-                  Apply
-                </Button>
-              </CardActions>
-            </form>
-          </Card>
-        </ClickAwayListener>
-      </Popper>
+      {filterAnchorEl ? (
+        <SearchFilterPopper
+          anchorEl={filterAnchorEl}
+          filters={filters}
+          focusChip={filterFocusChip}
+          tags={props.tags}
+          isAscending={isAscending}
+          setIsAscending={setIsAscending}
+          appliedIsAscending={Boolean(props.searchParams?.isAscending)}
+          onApply={onApplyFilters}
+          onClose={closeFilterDialog}
+        />
+      ) : null}
       <HelpDialog open={isHelpDialogOpen} onClose={toggleHelpDialog} />
-    </>
-  );
-
-  return (
-    <>
-      <SearchBarBase
-        showFullSearchBar={showFullSearchBar}
-        onSubmit={runSearch}
-        disabled={disabled}
-        value={text}
-        onChange={setText}
-        isLoading={isLoading}
-      />
-      {settingsAndFiltersComponents}
     </>
   );
 }

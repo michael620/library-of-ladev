@@ -57,19 +57,20 @@ module.exports = {
       } = require('../../utils/dbUtils');
       let params;
       try {
-        params = await sanitizeInput(inputParams);
+        // currently isFullTextSearch is accepted but ignored
+        params = await sanitizeInput({ ...inputParams, isFullTextSearch: false });
       } catch (err) {
         return this.res.badRequest({
           success: false,
           error: err instanceof Error ? err.message : err,
         });
       }
-      const { text, fetchSize, videoUrl } = params;
+      const { hasText, fetchSize, videoUrl } = params;
       let result;
       if (videoUrl) {
         result = await getOneVideo(videoUrl);
         result.subtitles = await getSubtitleSearchResults(params);
-      } else if (text) {
+      } else if (hasText) {
         result = await getTextSearchResults(params);
       } else {
         result = await getVideoSearchResults(params);

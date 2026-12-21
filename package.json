@@ -48,7 +48,7 @@
     "typescript": "^6.0.3"
   },
   "scripts": {
-    "dev": "node --watch app.js",
+    "dev": "node --watch-path=./api --watch-path=./config --watch-path=./shared --watch-path=./app.js app.js",
     "start": "node app.js",
     "lint": "prettier --check .",
     "lint:fix": "prettier --write .",

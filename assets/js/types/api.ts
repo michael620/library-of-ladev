@@ -43,13 +43,22 @@ export interface TagDescriptor {
 export type TagsMap = Record<string, TagDescriptor>;
 
 export interface SearchParams {
+  /**
+   * The structured query (`shared/searchQuery.js`). From the server this is the canonical
+   * query, with filters as `title:` / `tag:` / `-tag:` / `date:` tokens.
+   */
   text?: string;
   isFullTextSearch?: boolean;
-  title?: string;
   isAscending?: boolean;
+  /** Legacy filter params: still accepted by the server, but the client sends filters in `text`. */
+  title?: string;
+  /** Legacy, see `title`. */
   startDate?: string;
+  /** Legacy, see `title`. */
   endDate?: string;
+  /** Legacy, see `title`. */
   includeTags?: string[];
+  /** Legacy, see `title`. */
   excludeTags?: string[];
 }
 

@@ -271,14 +271,6 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
                   {sources && sources.length > 1
                     ? 'Try another source from the video options menu. '
                     : null}
-                  {!(sources && sources.length > 1) ? (
-                    <>
-                      <Link href={DISCORD_URL} target="_blank" rel="noopener">
-                        Report it on Discord
-                      </Link>
-                      .{' '}
-                    </>
-                  ) : null}
                   <Link
                     href={`https://www.youtube.com/watch?v=${url}`}
                     target="_blank"
@@ -286,7 +278,17 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
                   >
                     Watch on YouTube
                   </Link>
-                  .
+                  , or look for it on the other VOD channels listed in{' '}
+                  <Link href="#about-credits">About</Link>.
+                  {!(sources && sources.length > 1) ? (
+                    <>
+                      {' '}
+                      <Link href={DISCORD_URL} target="_blank" rel="noopener">
+                        Report it on Discord
+                      </Link>
+                      .
+                    </>
+                  ) : null}
                 </Alert>
               ) : null}
               <Box

@@ -7,7 +7,7 @@
     "/api/search": {
       "get": {
         "summary": "Search videos and subtitles (with query parameters)",
-        "description": "Search endpoint using query parameters.\n1. Case 1: If `videoUrl` is defined, returns all subtitles of that video.\n2. Case 2: Else if `text` is defined, returns subtitles of videos that match the text.\n3. Case 3: Else, returns all videos (no subtitles).",
+        "description": "Search endpoint using query parameters.\n1. Case 1: If `videoUrl` is defined, returns all subtitles of that video.\n2. Case 2: Else if `text` contains text terms (not only filters), returns subtitles of videos that match the text.\n3. Case 3: Else, returns all videos (no subtitles).",
 
         "parameters": [
           {
@@ -15,7 +15,8 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Search query. See the [search help](/search#help) for the full syntax."
           },
           {
             "name": "isFullTextSearch",
@@ -23,7 +24,7 @@
             "schema": {
               "type": "boolean"
             },
-            "description": "Currently not used"
+            "description": "Ignored: this endpoint always uses the default (substring) search and parses `text` in default mode."
           },
           {
             "name": "title",
@@ -158,11 +159,12 @@
         "type": "object",
         "properties": {
           "text": {
-            "type": "string"
+            "type": "string",
+            "description": "Search query. See the [search help](/search#help) for the full syntax."
           },
           "isFullTextSearch": {
             "type": "boolean",
-            "description": "Currently not used"
+            "description": "Ignored: this endpoint always uses the default (substring) search and parses `text` in default mode."
           },
           "title": {
             "type": "string"

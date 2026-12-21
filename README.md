@@ -34,6 +34,14 @@ Backend: PostgreSQL
    ```
 4. Visit http://localhost:1337
 
+### Database setup
+
+The app connects to `DATABASE_URL`.
+
+**First-time setup / migration:** run [`db/setup.sql`](db/setup.sql) on a new database. It's set up to be safe to re-run on existing databases.
+
+Requirements: PostgreSQL 12 or later, UTF8 encoding, and a non-C locale such as `en_US.utf8`.
+
 ### Processing + uploading transcripts
 
 1. Download audio from YouTube using `yt-dlp`.

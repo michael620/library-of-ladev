@@ -68,15 +68,25 @@ VideoTags AS (
     GROUP BY tm.video_id
 )
 `;
-const SUBTITLE_SEARCH_RAW_SQL = `
+// All search templates bind the same fixed $1-$11 (see the get* builders below); compiled
+// text fragments (api/utils/searchCompile.js) follow from $12. `predicate` / `tsquery` are
+// SQL built only from the AST structure: every user value in them is a bound param.
+// Postgres must be able to infer the type of every bound param, so params a template
+// doesn't otherwise use are referenced in no-op `$n::type IS NULL OR TRUE` clauses.
+const SUBTITLE_SEARCH_RAW_SQL = (predicate) => `
 SELECT subtitle.id AS "subtitleId", subtitle.text, subtitle."startTime", subtitle."endTime"
 FROM subtitle
 JOIN video ON subtitle.owner = video.id
 WHERE video.url = $2
-AND ($1::text IS NULL OR subtitle.text ILIKE $1)
+AND ${predicate}
+AND (  -- $1 and $3-$11 are unused here; referenced only so their types are determinable
+    $1::text IS NULL OR $3::text IS NULL OR $4::text IS NULL OR $5::text IS NULL
+    OR $6::text IS NULL OR $7::int IS NULL OR $8::int IS NULL OR $9::text[] IS NULL
+    OR $10::text[] IS NULL OR $11::bigint IS NULL OR TRUE
+)
 ORDER BY subtitle."startTime";
 `;
-const FTS_RAW_SQL = `
+const FTS_RAW_SQL = (tsquery) => `
 ${SQL_FILTERS()},
 ${SQL_VIDEO_TAGS},
 SourceRanks AS (
@@ -84,10 +94,10 @@ SourceRanks AS (
     SELECT
         video.id AS video_id,
         video.group_id,
-        ts_rank(search_vector, websearch_to_tsquery('english', $1)) AS rank
+        ts_rank(search_vector, ${tsquery}) AS rank
     FROM transcript
     JOIN video ON transcript.owner = video.id
-    WHERE search_vector @@ websearch_to_tsquery('english', $1)
+    WHERE search_vector @@ ${tsquery}
     AND video.id IN (SELECT video_id FROM FilteredVideosWithMeta)
 ),
 GroupRanks AS (
@@ -108,10 +118,10 @@ SELECT
     ts_headline(
         'english',
         t.text,
-        websearch_to_tsquery('english', $1),
+        ${tsquery},
         'MinWords=25, MaxWords=50, MaxFragments=3, FragmentDelimiter=" || "'
     ) AS snippets,
-    ts_rank(t.search_vector, websearch_to_tsquery('english', $1)) AS rank,
+    ts_rank(t.search_vector, ${tsquery}) AS rank,
     video.id,
     video.group_id,
     sg.default_video_id,
@@ -122,8 +132,9 @@ LEFT JOIN VideoTags vt ON video.id = vt.video_id
 LEFT JOIN stream_group sg ON sg.id = video.group_id
 WHERE video.group_id IN (SELECT group_id FROM LimitedGroups)
 AND video.id IN (SELECT video_id FROM FilteredVideosWithMeta)
+AND ($1::text IS NULL OR TRUE)  -- $1 is unused; referenced only so its type is determinable
 ORDER BY rank DESC NULLS LAST;`;
-const TEXT_SEARCH_RAW_SQL = (isAscending) => `
+const TEXT_SEARCH_RAW_SQL = (isAscending, predicate) => `
 ${SQL_FILTERS_NO_KEYSET()},
 RankedSubtitles AS (
     SELECT subtitle.id AS "subtitleId", subtitle.text, subtitle."startTime", video.url, video.title, video.id AS video_id, video.group_id, video.date, video.updated_at as video_updated_at,
@@ -131,7 +142,7 @@ RankedSubtitles AS (
     FROM subtitle
     JOIN video ON subtitle.owner = video.id
     WHERE video.id IN (SELECT video_id FROM FilteredVideosWithMeta)
-    AND subtitle.text ILIKE $1
+    AND ${predicate}
 ),
 LimitedGroups AS (
     -- Paginate by group: aggregate matching videos per group, apply group-level keyset, order by keyset
@@ -148,7 +159,9 @@ LimitedGroups AS (
         OR (
             g.max_date ${isAscending ? '>' : '<'} $6
             OR (g.max_date = $6 AND g.max_updated_at ${isAscending ? '>' : '<'} $11::BIGINT)
-            OR (g.max_date = $6 AND g.max_updated_at = $11::BIGINT AND g.group_id ${isAscending ? '>' : '<'} $7)
+            OR (g.max_date = $6 AND g.max_updated_at = $11::BIGINT AND g.group_id ${
+              isAscending ? '>' : '<'
+            } $7)
         )
     ORDER BY g.max_date ${isAscending ? 'ASC' : 'DESC'},
              g.max_updated_at ${isAscending ? 'ASC' : 'DESC'},
@@ -169,6 +182,7 @@ JOIN TotalCount tc ON s.video_id = tc.video_id
 LEFT JOIN VideoTags vt ON s.video_id = vt.video_id
 LEFT JOIN stream_group sg ON sg.id = s.group_id
 WHERE s.row_num <= $2
+AND ($1::text IS NULL OR TRUE)  -- $1 is unused; referenced only so its type is determinable
 ORDER BY s.date ${isAscending ? 'ASC' : 'DESC'}, s.video_updated_at ${
   isAscending ? 'ASC' : 'DESC'
 }, s.video_id ${isAscending ? 'ASC' : 'DESC'}, s."startTime";
@@ -193,7 +207,9 @@ LimitedGroups AS (
         OR (
             g.max_date ${isAscending ? '>' : '<'} $6
             OR (g.max_date = $6 AND g.max_updated_at ${isAscending ? '>' : '<'} $11::BIGINT)
-            OR (g.max_date = $6 AND g.max_updated_at = $11::BIGINT AND g.group_id ${isAscending ? '>' : '<'} $7)
+            OR (g.max_date = $6 AND g.max_updated_at = $11::BIGINT AND g.group_id ${
+              isAscending ? '>' : '<'
+            } $7)
         )
     ORDER BY g.max_date ${isAscending ? 'ASC' : 'DESC'},
              g.max_updated_at ${isAscending ? 'ASC' : 'DESC'},
@@ -238,13 +254,19 @@ ORDER BY v.url, s."startTime", s.id;
 `;
 const sanitizeInput = async (params) => {
   const { FETCH_SIZE } = require('../../shared/constants');
-  const { text, title, fetchSize, startDate, endDate, videoUrl, lastUrl } = params;
+  const { resolveQuery } = require('./searchCompile');
+  const { fetchSize, videoUrl, lastUrl } = params;
+  // Parse `text` (in the requested mode) and fold the legacy filter params into it.
+  const { ast, filters, hasText, canonicalText, error: parseError } = resolveQuery(params);
+  if (parseError) throw new Error(parseError);
+  const { title, startDate, endDate, includeTags, excludeTags } = filters;
   let error = '';
   const dayjs = require('dayjs');
-  if (startDate !== undefined && !dayjs(startDate, 'YYYY-MM-DD', true).isValid()) {
+  // Validate the merged dates: legacy startDate/endDate reach resolveQuery unvalidated.
+  if (startDate != null && !dayjs(startDate, 'YYYY-MM-DD', true).isValid()) {
     error += `Invalid date format for startDate: ${startDate}. Expected YYYY-MM-DD.\n`;
   }
-  if (endDate !== undefined && !dayjs(endDate, 'YYYY-MM-DD', true).isValid()) {
+  if (endDate != null && !dayjs(endDate, 'YYYY-MM-DD', true).isValid()) {
     error += `Invalid date format for endDate: ${endDate}. Expected YYYY-MM-DD.\n`;
   }
   if (videoUrl && !(await Video.findOne({ url: videoUrl }))) {
@@ -254,7 +276,7 @@ const sanitizeInput = async (params) => {
   if (lastUrl && !lastVideo) {
     error += `No video found for lastUrl: ${lastUrl}.\n`;
   }
-  const sanitizedText = text?.replace(/\*/g, '%').replace(/\?/g, '_');
+  // Text wildcards are handled by the compilers; the title is still a plain ILIKE pattern.
   const sanitizedTitle = title?.replace(/\*/g, '%').replace(/\?/g, '_');
   if (error) throw new Error(error);
   // Resolve the last group's keyset aggregates so non-FTS queries can advance
@@ -277,20 +299,84 @@ const sanitizeInput = async (params) => {
   return {
     ...params,
     fetchSize: fetchSize || FETCH_SIZE,
-    text: sanitizedText,
     title: sanitizedTitle,
+    startDate,
+    endDate,
+    includeTags,
+    excludeTags,
+    ast,
+    hasText,
+    canonicalText,
     lastVideo,
     lastGroup,
   };
 };
+// An empty tag list must bind as NULL: the templates treat NULL as "no tag filter".
+const tagsOrNull = (tags) => (Array.isArray(tags) && tags.length ? tags : null);
+const baseParams = (params, { fetchSize, keyset, offset }) => {
+  const { title, startDate, endDate, includeTags, excludeTags, lastGroup } = params;
+  return [
+    null, // $1 — unused, kept so $2-$11 stay aligned
+    fetchSize, // $2
+    title ? `%${title}%` : null, // $3
+    startDate ?? null, // $4
+    endDate ?? null, // $5
+    keyset ? lastGroup?.maxDate ?? null : null, // $6 — last group's MAX(date)
+    keyset ? lastGroup?.id ?? null : null, // $7 — last group's group_id (INTEGER keyset guard)
+    offset, // $8
+    tagsOrNull(excludeTags), // $9
+    tagsOrNull(includeTags), // $10
+    keyset ? lastGroup?.maxUpdatedAt?.toString() ?? null : null, // $11 — MAX(updated_at) as BIGINT string
+  ];
+};
+const buildSubtitleSearchQuery = (params) => {
+  const { compileIlike } = require('./searchCompile');
+  const { ast, fetchAll, videoUrl } = params;
+  // Default-mode matching regardless of mode: in FTS mode this ANDs the words, which is how one
+  // video's lines are filtered.
+  const compiled = ast && !fetchAll ? compileIlike(ast) : { sql: 'TRUE', params: [] };
+  const fixed = [null, videoUrl, null, null, null, null, null, null, null, null, null];
+  return { sql: SUBTITLE_SEARCH_RAW_SQL(compiled.sql), params: [...fixed, ...compiled.params] };
+};
+const buildFTSSearchQuery = (params) => {
+  const { compileTsquery } = require('./searchCompile');
+  const { ast, fetchSize, lastFtsIndex } = params;
+  const compiled = compileTsquery(ast);
+  return {
+    sql: FTS_RAW_SQL(compiled.sql),
+    params: [
+      ...baseParams(params, {
+        fetchSize: `${fetchSize}`,
+        keyset: false,
+        offset: lastFtsIndex || 0,
+      }),
+      ...compiled.params,
+    ],
+  };
+};
+const buildTextSearchQuery = (params) => {
+  const { compileIlike } = require('./searchCompile');
+  const { ast, fetchSize, isAscending } = params;
+  const compiled = compileIlike(ast);
+  return {
+    sql: TEXT_SEARCH_RAW_SQL(isAscending, compiled.sql),
+    params: [
+      ...baseParams(params, { fetchSize, keyset: true, offset: fetchSize }),
+      ...compiled.params,
+    ],
+  };
+};
+const buildVideoSearchQuery = (params) => {
+  const { fetchSize, isAscending } = params;
+  return {
+    sql: VIDEO_SEARCH_RAW_SQL(isAscending),
+    params: baseParams(params, { fetchSize, keyset: true, offset: null }),
+  };
+};
+const runQuery = ({ sql, params }) => sails.sendNativeQuery(sql, params);
 const getSubtitleSearchResults = async (params) => {
   const { processRawResultSubtitle } = require('./utils');
-  const { text, fetchAll, videoUrl } = params;
-  const rawResult = await sails.sendNativeQuery(SUBTITLE_SEARCH_RAW_SQL, [
-    text && !fetchAll ? `%${text}%` : null,
-    videoUrl,
-  ]);
-  return processRawResultSubtitle(rawResult);
+  return processRawResultSubtitle(await runQuery(buildSubtitleSearchQuery(params)));
 };
 const getOneVideo = async (videoUrl) => {
   const { title, url, date } = await Video.findOne({ url: videoUrl });
@@ -298,69 +384,15 @@ const getOneVideo = async (videoUrl) => {
 };
 const getFTSSearchResults = async (params) => {
   const { processRawResultFTS } = require('./utils');
-  const { text, title, startDate, endDate, includeTags, excludeTags, fetchSize, lastFtsIndex } =
-    params;
-  const rawResult = await sails.sendNativeQuery(FTS_RAW_SQL, [
-    `${text}`, // $1
-    `${fetchSize}`, // $2
-    title ? `%${title}%` : null, // $3
-    startDate, // $4
-    endDate, // $5
-    null, // $6
-    null, // $7
-    lastFtsIndex || 0, // $8
-    excludeTags, // $9
-    includeTags, // $10
-    null, // $11
-  ]);
-  return processRawResultFTS(rawResult);
+  return processRawResultFTS(await runQuery(buildFTSSearchQuery(params)));
 };
 const getTextSearchResults = async (params) => {
   const { processRawResult } = require('./utils');
-  const {
-    text,
-    title,
-    startDate,
-    endDate,
-    includeTags,
-    excludeTags,
-    lastGroup,
-    fetchSize,
-    isAscending,
-  } = params;
-  const rawResult = await sails.sendNativeQuery(TEXT_SEARCH_RAW_SQL(isAscending), [
-    `%${text}%`, // $1
-    fetchSize, // $2
-    title ? `%${title}%` : null, // $3
-    startDate, // $4
-    endDate, // $5
-    lastGroup?.maxDate ?? null, // $6 — last group's MAX(date)
-    lastGroup?.id ?? null, // $7 — last group's group_id (INTEGER keyset guard)
-    fetchSize, // $8
-    excludeTags, // $9
-    includeTags, // $10
-    lastGroup?.maxUpdatedAt?.toString() ?? null, // $11 — last group's MAX(updated_at) as BIGINT string
-  ]);
-  return processRawResult(rawResult);
+  return processRawResult(await runQuery(buildTextSearchQuery(params)));
 };
 const getVideoSearchResults = async (params) => {
   const { processRawResult } = require('./utils');
-  const { title, startDate, endDate, includeTags, excludeTags, lastGroup, fetchSize, isAscending } =
-    params;
-  const rawResult = await sails.sendNativeQuery(VIDEO_SEARCH_RAW_SQL(isAscending), [
-    null, // $1
-    fetchSize, // $2
-    title ? `%${title}%` : null, // $3
-    startDate, // $4
-    endDate, // $5
-    lastGroup?.maxDate ?? null, // $6 — last group's MAX(date)
-    lastGroup?.id ?? null, // $7 — last group's group_id (INTEGER keyset guard)
-    null, // $8
-    excludeTags, // $9
-    includeTags, // $10
-    lastGroup?.maxUpdatedAt?.toString() ?? null, // $11 — last group's MAX(updated_at) as BIGINT string
-  ]);
-  return processRawResult(rawResult);
+  return processRawResult(await runQuery(buildVideoSearchQuery(params)));
 };
 const getBookmarkBackupMetadata = async (subtitleIds) => {
   if (!Array.isArray(subtitleIds) || subtitleIds.length === 0) {
@@ -394,6 +426,10 @@ module.exports = {
   getFTSSearchResults,
   getTextSearchResults,
   getVideoSearchResults,
+  buildSubtitleSearchQuery,
+  buildFTSSearchQuery,
+  buildTextSearchQuery,
+  buildVideoSearchQuery,
   getBookmarkBackupMetadata,
   getBookmarkFallbackCandidates,
 };

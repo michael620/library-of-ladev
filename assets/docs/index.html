@@ -3,7 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <title>Library of Ladev API Docs</title>
-    <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist/swagger-ui.css" />
+    <script>
+      // Follow the OS theme like the rest of the site. Swagger UI styles `html.dark-mode`; set it
+      // before first paint so the page doesn't flash light.
+      (function () {
+        const query = window.matchMedia('(prefers-color-scheme: dark)');
+        const apply = () => document.documentElement.classList.toggle('dark-mode', query.matches);
+        apply();
+        query.addEventListener('change', apply);
+      })();
+    </script>
+    <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.36.0/swagger-ui.css" />
+    <style>
+      /* Hidden until Swagger UI has rendered, so the page never shows a lone "Home" link. */
+      header {
+        padding: 8px 20px;
+        font-family: sans-serif;
+        visibility: hidden;
+      }
+      html.docs-ready header {
+        visibility: visible;
+      }
+      html.dark-mode header a {
+        color: #90caf9;
+      }
+    </style>
   </head>
 
   <body>
@@ -11,14 +35,15 @@
       <a href="/">← Home</a>
     </header>
     <div id="swagger-ui"></div>
-    <script src="https://unpkg.com/swagger-ui-dist/swagger-ui-bundle.js"></script>
-    <script src="https://unpkg.com/swagger-ui-dist/swagger-ui-standalone-preset.js"></script>
+    <script src="https://unpkg.com/swagger-ui-dist@5.36.0/swagger-ui-bundle.js"></script>
+    <script src="https://unpkg.com/swagger-ui-dist@5.36.0/swagger-ui-standalone-preset.js"></script>
     <script>
       const ui = SwaggerUIBundle({
         url: '/docs/swagger.json',
         dom_id: '#swagger-ui',
         presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
         layout: 'BaseLayout',
+        onComplete: () => document.documentElement.classList.add('docs-ready'),
       });
     </script>
   </body>

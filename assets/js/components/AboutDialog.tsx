@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -10,13 +10,19 @@ import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
 import { DISCORD_URL } from '../../../shared/constants';
 
+export type AboutTab = 0 | 1 | 2;
+
 export interface AboutDialogProps {
   open: boolean;
   onClose: () => void;
+  initialTab?: AboutTab;
 }
 
-export default function AboutDialog({ open, onClose }: AboutDialogProps) {
-  const [tabValue, setTabValue] = useState<number>(0);
+export default function AboutDialog({ open, onClose, initialTab = 0 }: AboutDialogProps) {
+  const [tabValue, setTabValue] = useState<number>(initialTab);
+  useEffect(() => {
+    if (open) setTabValue(initialTab);
+  }, [open, initialTab]);
   const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };

@@ -9,6 +9,7 @@ export interface CustomAutocompleteProps {
   setValue: (next: string[]) => void;
   label: string;
   tags: TagsMap;
+  autoFocus?: boolean;
 }
 
 const CustomAutocomplete = (props: CustomAutocompleteProps) => {
@@ -34,18 +35,24 @@ const CustomAutocomplete = (props: CustomAutocompleteProps) => {
       getOptionLabel={(option) => option}
       groupBy={(option) => props.tags[option].text}
       renderTags={(v, getTagProps) =>
-        v.map((option, index) => (
-          <Chip
-            {...getTagProps({ index })}
-            key={option}
-            label={option}
-            sx={{
-              backgroundColor: theme.palette[props.tags[option].color][theme.palette.mode],
-            }}
-          />
-        ))
+        v.map((option, index) => {
+          // A tag typed as `tag:foo` may not exist in the tag map; render it as a plain chip.
+          const descriptor = props.tags[option];
+          return (
+            <Chip
+              {...getTagProps({ index })}
+              key={option}
+              label={option}
+              sx={
+                descriptor
+                  ? { backgroundColor: theme.palette[descriptor.color][theme.palette.mode] }
+                  : undefined
+              }
+            />
+          );
+        })
       }
-      renderInput={(params) => <TextField {...params} label={label} />}
+      renderInput={(params) => <TextField {...params} label={label} autoFocus={props.autoFocus} />}
     />
   );
 };
