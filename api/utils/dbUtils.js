@@ -173,19 +173,37 @@ TotalCount AS (
     FROM RankedSubtitles
     GROUP BY video_id
 ),
-${SQL_VIDEO_TAGS}
-SELECT s."subtitleId", s.text, s.url, s."startTime", s.title, s.date, tc.total_count, vt.tags,
-       s.video_id AS id, s.group_id, sg.default_video_id
-FROM RankedSubtitles s
-JOIN LimitedGroups lg ON s.group_id = lg.group_id
-JOIN TotalCount tc ON s.video_id = tc.video_id
-LEFT JOIN VideoTags vt ON s.video_id = vt.video_id
-LEFT JOIN stream_group sg ON sg.id = s.group_id
-WHERE s.row_num <= $2
-AND ($1::text IS NULL OR TRUE)  -- $1 is unused; referenced only so its type is determinable
-ORDER BY s.date ${isAscending ? 'ASC' : 'DESC'}, s.video_updated_at ${
+${SQL_VIDEO_TAGS},
+MatchedRows AS (
+    SELECT s."subtitleId", s.text, s.url, s."startTime", s.title, s.date, tc.total_count, vt.tags,
+           s.video_id AS id, s.group_id, sg.default_video_id, s.video_updated_at
+    FROM RankedSubtitles s
+    JOIN LimitedGroups lg ON s.group_id = lg.group_id
+    JOIN TotalCount tc ON s.video_id = tc.video_id
+    LEFT JOIN VideoTags vt ON s.video_id = vt.video_id
+    LEFT JOIN stream_group sg ON sg.id = s.group_id
+    WHERE s.row_num <= $2
+),
+OtherSources AS (
+    -- The group's other sources (passing the filters) with no matching lines: one row each,
+    -- no subtitle, so the result still lists every source of the stream
+    SELECT NULL::int AS "subtitleId", NULL::text AS text, v.url, NULL::int AS "startTime",
+           v.title, v.date, NULL::bigint AS total_count, vt.tags,
+           v.id, v.group_id, sg.default_video_id, v.updated_at AS video_updated_at
+    FROM video v
+    JOIN LimitedGroups lg ON v.group_id = lg.group_id
+    JOIN FilteredVideosWithMeta fv ON fv.video_id = v.id
+    LEFT JOIN VideoTags vt ON v.id = vt.video_id
+    LEFT JOIN stream_group sg ON sg.id = v.group_id
+    WHERE NOT EXISTS (SELECT 1 FROM TotalCount tc WHERE tc.video_id = v.id)
+)
+SELECT r."subtitleId", r.text, r.url, r."startTime", r.title, r.date, r.total_count, r.tags,
+       r.id, r.group_id, r.default_video_id
+FROM (SELECT * FROM MatchedRows UNION ALL SELECT * FROM OtherSources) r
+WHERE ($1::text IS NULL OR TRUE)  -- $1 is unused; referenced only so its type is determinable
+ORDER BY r.date ${isAscending ? 'ASC' : 'DESC'}, r.video_updated_at ${
   isAscending ? 'ASC' : 'DESC'
-}, s.video_id ${isAscending ? 'ASC' : 'DESC'}, s."startTime";
+}, r.id ${isAscending ? 'ASC' : 'DESC'}, r."startTime";
 `;
 const VIDEO_SEARCH_RAW_SQL = (isAscending) => `
 ${SQL_FILTERS_NO_KEYSET()},

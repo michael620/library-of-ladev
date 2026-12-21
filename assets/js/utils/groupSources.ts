@@ -6,6 +6,9 @@ export interface GroupedSources {
   visible: Video;
 }
 
+/** Whether a source row carries search matches (subtitle lines or FTS snippets). */
+const hasMatches = (v: Video): boolean => !!(v.subtitles?.length || v.matches?.length);
+
 /**
  * Groups a flat array of video source rows into one entry per stream group.
  */
@@ -46,16 +49,20 @@ export function groupSources(
       visible = sources.find((s) => s.videoId === selectedVideoId) || null;
     }
 
-    // (2) Default video
+    // (2) Default video, unless it has no matches while another source does
+    // (search results include every source of a matched stream)
     if (visible === null) {
       if (defaultVideoId !== null && defaultVideoId !== undefined) {
         visible = sources.find((s) => s.videoId === defaultVideoId) || null;
       }
+      if (visible && !hasMatches(visible)) {
+        visible = sources.find(hasMatches) || visible;
+      }
     }
 
-    // (3) Defensive fallback to first source
+    // (3) Defensive fallback to the first source with matches, else the first source
     if (visible === null) {
-      visible = sources[0];
+      visible = sources.find(hasMatches) || sources[0];
     }
 
     result.push({ groupId, sources, visible });

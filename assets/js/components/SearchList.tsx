@@ -254,24 +254,22 @@ export default function SearchList(props: SearchListProps) {
   }, []);
 
   let searchResultText: string;
+  // Search results list every source of a stream: count streams (groups), not rows.
+  const streamCount = new Set(props.searchResult?.map((v) => v.groupId ?? v.url)).size;
   if (props.bookmarksMode) {
     searchResultText = `Displaying ${props.searchResult?.length || 0} bookmarked video${
       (props.searchResult?.length || 0) === 1 ? '' : 's'
     }.`;
   } else if (!props.text) {
     searchResultText = props.noMoreResultsToFetch
-      ? `Displaying all ${props.searchResult?.length || 0} videos.`
-      : `Displaying ${props.searchResult?.length || 0} videos...`;
+      ? `Displaying all ${streamCount} videos.`
+      : `Displaying ${streamCount} videos...`;
   } else if (!props.searchResult?.length) {
     searchResultText = `No results for "${props.text}".`;
   } else {
-    searchResultText = props.noMoreResultsToFetch
-      ? `Displaying results from ${props.searchResult.length} video${
-          props.searchResult.length > 1 ? 's' : ''
-        } for "${props.text}".`
-      : `Displaying results from ${props.searchResult.length} video${
-          props.searchResult.length > 1 ? 's' : ''
-        } for "${props.text}"...`;
+    searchResultText = `Displaying results from ${streamCount} video${
+      streamCount > 1 ? 's' : ''
+    } for "${props.text}"${props.noMoreResultsToFetch ? '.' : '...'}`;
   }
 
   const liveCurrentVideo = useMemo<LiveCurrentVideo | null>(() => {

@@ -106,6 +106,9 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
     numMatches = Number(total);
   } else if (video.matches) {
     numMatches = video.matches.length;
+  } else {
+    // A source listed alongside a matched one, with no matches of its own
+    numMatches = 0;
   }
   const sourceMatchCount = (source: Video): number => {
     if (source.subtitles) return Number(source.total) || 0;
@@ -154,7 +157,7 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
               )}
               {numMatches !== undefined ? (
                 <span>
-                  {`${numMatches} match${numMatches > 1 ? 'es' : ''}`}
+                  {`${numMatches} match${numMatches === 1 ? '' : 'es'}`}
                   {otherSourceMatches > 0
                     ? ` (+${otherSourceMatches} in other source${
                         otherSourceMatches > 1 ? 's' : ''
