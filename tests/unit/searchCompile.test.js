@@ -86,7 +86,7 @@ test('resolveQuery merges legacy params', () => {
   });
   assert.deepEqual(r.filters.includeTags, ['a', 'b']);
   assert.equal(r.filters.title, 'old');
-  assert.equal(r.canonicalText, 'rock title:old tag:a tag:b date:2026-01-01..');
+  assert.equal(r.canonicalText, 'rock title:old tag:a tag:b date:>=2026-01-01');
   assert.equal(r.hasText, true);
   assert.equal(r.error, null);
 });
@@ -191,7 +191,7 @@ test('resolveQuery strips quotes from legacy title/tags so the canonical text re
 test('appendLegacyFilters keeps legacy filters next to unparseable text', () => {
   assert.equal(
     appendLegacyFilters(' (a OR ', { title: 'x', includeTags: ['k'], startDate: '2026-01-01' }),
-    '(a OR title:x tag:k date:2026-01-01..'
+    '(a OR title:x tag:k date:>=2026-01-01'
   );
   assert.equal(appendLegacyFilters('a OR', {}), 'a OR');
   assert.equal(appendLegacyFilters(undefined, {}), '');

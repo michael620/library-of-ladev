@@ -1,18 +1,7 @@
 /**
  * Structured search query parser and serializer.
  *
- * Shared by the server (Node) and the client bundle, so it is plain CommonJS
- * with no dependencies. Date math uses UTC `Date` arithmetic (no dayjs).
- *
- * Syntax summary:
- *   - bare words form one phrase in 'ilike' mode, and are ANDed in 'fts' mode
- *   - "quoted text": in 'ilike' mode the exact raw text (punctuation included); in 'fts'
- *     mode a phrase
- *   - AND / OR / NOT (uppercase), -word, ( groups )
- *   - lowercase `or` is an operator in 'fts' mode only
- *   - text:x is a text field; title:, tag:, date: are filters that
- *     are only valid as top-level AND terms
- *   - unknown `foo:bar` is literal text
+ * see HelpDialog for syntax
  */
 
 const MAX_QUERY_LENGTH = 500; // for the text part; filter tokens don't count
@@ -527,13 +516,18 @@ function quoteFilterValue(value) {
   return !value || /[\s()]/.test(value) || value[0] === '"' ? `"${value}"` : value;
 }
 
+function dateValue(start, end) {
+  if (start && end) return `${start}..${end}`;
+  return start ? `>=${start}` : `<=${end}`;
+}
+
 function serializeFilters(filters) {
   const f = { ...emptyFilters(), ...filters };
   const parts = [];
   if (f.title) parts.push(`title:${quoteFilterValue(f.title)}`);
   for (const tag of f.includeTags) parts.push(`tag:${quoteFilterValue(tag)}`);
   for (const tag of f.excludeTags) parts.push(`-tag:${quoteFilterValue(tag)}`);
-  if (f.startDate || f.endDate) parts.push(`date:${f.startDate || ''}..${f.endDate || ''}`);
+  if (f.startDate || f.endDate) parts.push(`date:${dateValue(f.startDate, f.endDate)}`);
   return parts.join(' ');
 }
 
@@ -550,6 +544,7 @@ module.exports = {
   tokenize,
   parseQuery,
   serializeNode,
+  dateValue,
   serializeFilters,
   serializeQuery,
   emptyFilters,

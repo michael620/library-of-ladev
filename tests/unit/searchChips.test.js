@@ -204,7 +204,14 @@ test('filtersToChips labels and removal', () => {
     negated: false,
     value: '>=2026-03-01',
   });
-  assert.equal(filtersToChips(open)[0].label, 'date: 2026-03-01..');
+  assert.equal(filtersToChips(open)[0].label, 'date: >=2026-03-01');
+  assert.equal(filtersToChips(open)[0].value, '>=2026-03-01');
+  const openEnd = addFilterToken(emptyFilters(), {
+    field: 'date',
+    negated: false,
+    value: '<2026-03-01',
+  });
+  assert.equal(filtersToChips(openEnd)[0].label, 'date: <=2026-02-28');
 });
 
 test('applyInput: quoted phrase commits on space and a trailing word run waits', () => {

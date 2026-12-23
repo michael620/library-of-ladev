@@ -5,7 +5,15 @@ import Tooltip from '@mui/material/Tooltip';
 import { useTheme } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
 import { filtersToChips } from '@/utils/structuredSearch';
+import type { Theme } from '@mui/material/styles';
 import type { FilterChip, Filters, TagsMap } from '@/types';
+
+export function filterChipSx(theme: Theme, tags: TagsMap, chip: FilterChip) {
+  const descriptor = chip.field === 'tag' ? tags[chip.value] : undefined;
+  return descriptor
+    ? { backgroundColor: theme.palette[descriptor.color][theme.palette.mode] }
+    : undefined;
+}
 
 export interface FilterChipRowProps {
   filters: Filters;
@@ -22,25 +30,16 @@ export default function FilterChipRow(props: FilterChipRowProps) {
   const theme = useTheme();
   const chips = filtersToChips(filters);
 
-  const tagSx = (chip: FilterChip) => {
-    const descriptor = chip.field === 'tag' ? tags[chip.value] : undefined;
-    return descriptor
-      ? { backgroundColor: theme.palette[descriptor.color][theme.palette.mode] }
-      : undefined;
-  };
-
   return (
     <Box display="flex" flexDirection="row" flexWrap="wrap" alignItems="center" sx={{ gap: 1 }}>
       {chips.map((chip) => (
-        // The label may be shortened (e.g. the year dropped from a same-year date range),
-        // so the tooltip always shows the full value.
         <Tooltip key={chip.key} title={`${chip.negated ? '-' : ''}${chip.field}: ${chip.value}`}>
           <Chip
             label={chip.label}
             size="small"
             onClick={(event) => onEdit(chip, event.currentTarget)}
             onDelete={() => onRemove(chip)}
-            sx={tagSx(chip)}
+            sx={filterChipSx(theme, tags, chip)}
           />
         </Tooltip>
       ))}

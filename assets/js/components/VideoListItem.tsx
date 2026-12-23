@@ -39,11 +39,11 @@ export interface VideoListItemProps {
   onFetchMoreSubtitles: (node: HTMLElement | null, i: number, url: string) => void;
   setHostEl: (el: HTMLElement | null) => void;
   isMobile: boolean;
-  /** undefined when the row isn't open; otherwise the persisted theatre preference. */
   theatreMode?: boolean;
   isAdmin?: boolean;
   onClickEdit?: (video: Video) => void;
   sources?: Video[];
+  onClickTag?: (tag: string, exclude: boolean) => void;
 }
 
 const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
@@ -63,6 +63,7 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
     isAdmin,
     onClickEdit,
     sources,
+    onClickTag,
   } = props;
   const { url, title, date, total, subtitles } = video;
   const ref = useRef<HTMLDivElement | null>(null);
@@ -121,6 +122,8 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
       : 0;
   const hasMultipleSources = !!(sources && sources.length > 1);
   const stopPropagation = (e: React.MouseEvent) => e.stopPropagation();
+  const videoTags = video.tags || [];
+  const showFullTags = (showTags || isOpen) && videoTags.length > 0;
   return (
     <ListItem disablePadding sx={{ display: 'block', scrollMarginTop: 64 }}>
       <ListItemButton onClick={() => handleClickSubtitleListItem(url, video, i)}>
@@ -146,11 +149,31 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
           disableTypography
           secondary={
             <Box display="flex" flexDirection="column">
-              {showTags && video.tags.length ? (
+              {showFullTags ? (
                 <Box display="flex" flexDirection="row" flexWrap="wrap" sx={{ gap: 1 }}>
-                  {video.tags.map((tag, i) => (
-                    <Chip key={i} label={tag} size="small" color={props.tags[tag].color} />
-                  ))}
+                  {videoTags.map((tag, i) =>
+                    onClickTag ? (
+                      <Tooltip
+                        key={i}
+                        title="Filter by this tag (Shift-click to exclude)"
+                        enterDelay={500}
+                        describeChild
+                      >
+                        <Chip
+                          label={tag}
+                          size="small"
+                          color={props.tags[tag]?.color}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onClickTag(tag, e.shiftKey);
+                          }}
+                          onMouseDown={stopPropagation}
+                        />
+                      </Tooltip>
+                    ) : (
+                      <Chip key={i} label={tag} size="small" color={props.tags[tag]?.color} />
+                    )
+                  )}
                 </Box>
               ) : (
                 ''

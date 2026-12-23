@@ -48,23 +48,17 @@ const sameList = (a: string[], b: string[]): boolean =>
 
 export interface SearchFilterPopperProps {
   anchorEl: HTMLElement;
-  /** The filters to edit; the form is seeded from them when the popper mounts. */
   filters: Filters;
-  /** The filter chip that was clicked, to focus its field. */
   focusChip: FilterChip | null;
   tags: TagsMap;
   isAscending: boolean;
-  setIsAscending: (next: boolean) => void;
-  /** The sort order of the results on screen, to highlight Apply when it changed. */
-  appliedIsAscending: boolean;
-  onApply: (filters: Filters) => void;
+  onApply: (filters: Filters, isAscending: boolean, search: boolean) => void;
   onClose: () => void;
 }
 
-/** Form editor for the filter chips. Mount it only while open. */
 export default function SearchFilterPopper(props: SearchFilterPopperProps) {
-  const { anchorEl, filters, focusChip, tags, isAscending, setIsAscending, onApply, onClose } =
-    props;
+  const { anchorEl, filters, focusChip, tags, onApply, onClose } = props;
+  const [isAscending, setIsAscending] = useState<boolean>(props.isAscending);
   const [title, setTitle] = useState<string>(filters.title || '');
   const [startDate, setStartDate] = useState<Dayjs | null>(
     filters.startDate ? dayjs(filters.startDate) : null
@@ -96,7 +90,7 @@ export default function SearchFilterPopper(props: SearchFilterPopperProps) {
       (next.endDate || '') !== (filters.endDate || '') ||
       !sameList(next.includeTags, filters.includeTags) ||
       !sameList(next.excludeTags, filters.excludeTags) ||
-      isAscending !== props.appliedIsAscending
+      isAscending !== props.isAscending
     );
   };
 
@@ -106,6 +100,7 @@ export default function SearchFilterPopper(props: SearchFilterPopperProps) {
     setEndDate(null);
     setIncludeTags([]);
     setExcludeTags([]);
+    setIsAscending(false);
   };
 
   const focus = focusChip
@@ -128,7 +123,7 @@ export default function SearchFilterPopper(props: SearchFilterPopperProps) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!hasInvalidDate) onApply(staged());
+              if (!hasInvalidDate) onApply(staged(), isAscending, false);
             }}
           >
             <CardContent>
@@ -254,11 +249,20 @@ export default function SearchFilterPopper(props: SearchFilterPopperProps) {
               <Button
                 type="submit"
                 disabled={hasInvalidDate}
-                variant={isDirty() ? 'contained' : 'text'}
+                variant="outlined"
                 color="primary"
-                sx={{ minWidth: 88 }}
+                sx={isDirty() ? undefined : { borderColor: 'transparent' }}
               >
                 Apply
+              </Button>
+              <Button
+                type="button"
+                disabled={hasInvalidDate}
+                variant="contained"
+                color="primary"
+                onClick={() => onApply(staged(), isAscending, true)}
+              >
+                Apply &amp; search
               </Button>
             </CardActions>
           </form>

@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
@@ -33,6 +33,9 @@ export interface SearchQueryInputProps {
   initialInputValue?: string;
   /** An error from outside the input (e.g. an invalid query on submit). */
   error?: string | null;
+  isDirty?: boolean;
+  /** Called with the text typed but not yet turned into chips. */
+  onInputValueChange?: (value: string) => void;
 }
 
 export interface FlushResult {
@@ -49,7 +52,7 @@ export interface SearchQueryInputHandle {
   flush: () => FlushResult;
 }
 
-const opLabelSx = {
+export const opLabelSx = {
   px: 0.5,
   fontWeight: 600,
   fontSize: '0.75rem',
@@ -57,7 +60,7 @@ const opLabelSx = {
   userSelect: 'none',
 } as const;
 
-function OpLabel(props: { label: string; onClick?: () => void }) {
+export function OpLabel(props: { label: string; onClick?: () => void }) {
   const { label, onClick } = props;
   return (
     <Typography
@@ -89,6 +92,10 @@ const SearchQueryInput = forwardRef<SearchQueryInputHandle, SearchQueryInputProp
       props;
     const [inputValue, setInputValue] = useState<string>(props.initialInputValue ?? '');
     const [error, setError] = useState<string | null>(null);
+    const { onInputValueChange } = props;
+    useEffect(() => {
+      onInputValueChange?.(inputValue);
+    }, [inputValue, onInputValueChange]);
     const inputRef = useRef<HTMLInputElement | null>(null);
     // True while an IME composition is in progress: the input text is not final yet.
     const composingRef = useRef(false);
@@ -341,9 +348,11 @@ const SearchQueryInput = forwardRef<SearchQueryInputHandle, SearchQueryInputProp
           />
           {showFullSearchBar ? (
             <IconButton
-              aria-label="search"
+              aria-label={props.isDirty ? 'Search (query changed)' : 'search'}
+              title={props.isDirty ? 'Update results' : 'Search'}
               onClick={submit}
               disabled={disabled || isLoading}
+              color={props.isDirty ? 'primary' : 'default'}
               sx={{ alignSelf: 'flex-start', mt: 1 }}
             >
               <SendIcon />

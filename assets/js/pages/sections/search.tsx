@@ -3,7 +3,7 @@ import NewAppLayout from '@/layouts/NewAppLayout';
 import Paper from '@mui/material/Paper';
 import Box from '@mui/material/Box';
 import SearchList from '@/components/SearchList';
-import SearchBar from '@/components/SearchBar';
+import SearchBar, { type SearchBarHandle } from '@/components/SearchBar';
 import { Head, router } from '@inertiajs/react';
 import type { FormDataConvertible } from '@inertiajs/core';
 import { FETCH_TYPE } from '../../../../shared/constants';
@@ -77,6 +77,14 @@ export default function Search(props: SearchPageProps) {
   const [editingVideo, setEditingVideo] = useState<Video | null>(null);
   const observer = useRef<IntersectionObserver | null>(null);
   const observerSubtitle = useRef<IntersectionObserver | null>(null);
+  const searchBarRef = useRef<SearchBarHandle | null>(null);
+  // Snapshot from mount, like the search bar's applied query: paging and subtitle fetches
+  // replace `searchParams` with partial params, but a new search remounts this page.
+  const [appliedQuery] = useState<SearchParams | undefined>(() => props.searchParams);
+  const [hasPendingChanges, setHasPendingChanges] = useState<boolean>(false);
+  const handleClickTag = useCallback((tag: string, exclude: boolean) => {
+    searchBarRef.current?.addTagFilter(tag, exclude);
+  }, []);
 
   useEffect(() => {
     const id = ensureDefaultCollection();
@@ -228,6 +236,8 @@ export default function Search(props: SearchPageProps) {
       videoUrl: url,
       text: props.searchParams?.text,
       isFullTextSearch: props.searchParams?.isFullTextSearch,
+      // Not used for subtitles, but need to pass it so the response read later is correct
+      isAscending: props.searchParams?.isAscending,
       fetchAll,
     };
     router.visit(props.isAdmin ? '/admin' : '/search', {
@@ -342,6 +352,8 @@ export default function Search(props: SearchPageProps) {
         <meta name="description" content="Browse and search Neuro-sama stream transcripts." />
       </Head>
       <SearchBar
+        ref={searchBarRef}
+        onDirtyChange={setHasPendingChanges}
         isLoading={isLoading}
         setIsLoading={setIsLoading}
         searchParams={props.searchParams}
@@ -365,6 +377,8 @@ export default function Search(props: SearchPageProps) {
         <SearchList
           searchResult={searchResult}
           text={searchText}
+          appliedQuery={appliedQuery}
+          hasPendingChanges={hasPendingChanges}
           onFetchMoreResults={onFetchMoreResults}
           noMoreResultsToFetch={noMoreResultsToFetch}
           showTags={showTags}
@@ -385,6 +399,7 @@ export default function Search(props: SearchPageProps) {
           onCreateCollection={handleCreateCollection}
           isAdmin={props.isAdmin}
           onClickEdit={(video) => setEditingVideo(video)}
+          onClickTag={handleClickTag}
         />
       </Paper>
       <AdminEditDialog

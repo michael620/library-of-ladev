@@ -200,6 +200,8 @@ test('serializeQuery round-trips', () => {
   );
   // quotes are exact in ilike mode, so a normalized term that needs quoting uses text:
   assert.equal(serializeQuery(parseQuery('text:AND')), 'text:AND');
+  assert.equal(serializeQuery(parseQuery('date:2026-10-01..')), 'date:>=2026-10-01');
+  assert.equal(serializeQuery(parseQuery('date:..2026-10-01')), 'date:<=2026-10-01');
 });
 test('serializeQuery keeps bare phrases apart in ilike mode', () => {
   for (const q of ['NOT -z b', 'x-ray NOT NOT night AND or', '"a b" c']) {

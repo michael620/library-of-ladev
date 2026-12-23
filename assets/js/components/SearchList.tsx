@@ -3,6 +3,7 @@ import type { ListImperativeAPI } from 'react-window';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import ListSubheader from '@mui/material/ListSubheader';
+import ResultsInfo from '@/components/ResultsInfo';
 import List from '@mui/material/List';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
@@ -14,6 +15,7 @@ import MobileOptionsPopper from './MobileOptionsPopper';
 import BookmarkPickerMenu from './BookmarkPickerMenu';
 import { groupSources } from '@/utils/groupSources';
 import type {
+  SearchParams,
   SearchResult,
   SubtitleWithVideo,
   TagsMap,
@@ -44,6 +46,8 @@ export interface SearchListProps {
   showMatchPreviews: boolean;
   searchResult?: SearchResult;
   text?: string;
+  appliedQuery?: SearchParams;
+  hasPendingChanges?: boolean;
   /** True in the /bookmarks page; suppresses pagination and tweaks copy. */
   bookmarksMode?: boolean;
   noMoreResultsToFetch?: boolean;
@@ -55,15 +59,13 @@ export interface SearchListProps {
   lastUsedCollectionName?: string;
   bookmarkedIdsByVideoUrl?: Map<string, Set<string>>;
   bookmarkedCollectionIdsByItemId?: Map<string, Set<string>>;
-  /** Toggle bookmark on default collection. Omit to hide bookmark controls entirely. */
   onBookmarkToggle?: (subtitle: SubtitleWithVideo) => BookmarkHandlerResult;
   onOpenBookmarkPicker?: (subtitle: SubtitleWithVideo) => void;
-  /** Pick a specific collection from the picker. Omit to hide picker controls. */
   onPickCollection?: (collection: Collection, subtitle: SubtitleWithVideo) => BookmarkHandlerResult;
-  /** Create a new collection from the picker. Omit to hide the picker's "new collection" affordance. */
   onCreateCollection?: (name: string, subtitle: SubtitleWithVideo) => BookmarkHandlerResult;
   isAdmin?: boolean;
   onClickEdit?: (video: Video) => void;
+  onClickTag?: (tag: string, exclude: boolean) => void;
 }
 
 export default function SearchList(props: SearchListProps) {
@@ -88,6 +90,7 @@ export default function SearchList(props: SearchListProps) {
   const subtitleContainerRef = useRef<ListImperativeAPI | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [snackbarOpen, setSnackbarOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
   const [currentTime, setCurrentTime] = useState<number | null>(null);
   const [videoOptionsAnchorEl, setVideoOptionsAnchorEl] = useState<HTMLElement | null>(null);
@@ -260,16 +263,15 @@ export default function SearchList(props: SearchListProps) {
     searchResultText = `Displaying ${props.searchResult?.length || 0} bookmarked video${
       (props.searchResult?.length || 0) === 1 ? '' : 's'
     }.`;
-  } else if (!props.text) {
-    searchResultText = props.noMoreResultsToFetch
-      ? `Displaying all ${streamCount} videos.`
-      : `Displaying ${streamCount} videos...`;
-  } else if (!props.searchResult?.length) {
-    searchResultText = `No results for "${props.text}".`;
   } else {
-    searchResultText = `Displaying results from ${streamCount} video${
-      streamCount > 1 ? 's' : ''
-    } for "${props.text}"${props.noMoreResultsToFetch ? '.' : '...'}`;
+    if (!props.searchResult?.length) {
+      searchResultText = 'No results.';
+    } else {
+      const videos = `${streamCount} video${streamCount === 1 ? '' : 's'}`;
+      searchResultText = props.noMoreResultsToFetch
+        ? `Displaying all ${videos}.`
+        : `Displaying the first ${videos}...`;
+    }
   }
 
   const liveCurrentVideo = useMemo<LiveCurrentVideo | null>(() => {
@@ -305,13 +307,18 @@ export default function SearchList(props: SearchListProps) {
 
   return props.searchResult ? (
     <>
-      <ListSubheader component="div" sx={{ zIndex: 0, lineHeight: 1.5 }}>
+      <ListSubheader component="div" sx={{ zIndex: infoOpen ? 2 : 0, lineHeight: 1.5 }}>
         {searchResultText}
-        {lastUsedCollectionName && onBookmarkToggle ? (
-          <Typography component="span" variant="caption" sx={{ ml: 1, color: 'text.secondary' }}>
-            Bookmarks save to: <strong>{lastUsedCollectionName}</strong>
-          </Typography>
-        ) : null}
+        <ResultsInfo
+          appliedQuery={
+            props.bookmarksMode ? undefined : { params: props.appliedQuery, tags: props.tags }
+          }
+          hasPendingChanges={props.hasPendingChanges}
+          bookmarkCollectionName={
+            lastUsedCollectionName && onBookmarkToggle ? lastUsedCollectionName : undefined
+          }
+          onOpenChange={setInfoOpen}
+        />
       </ListSubheader>
       <List sx={{ width: '100%', bgcolor: 'background.paper' }}>
         {props.bookmarksMode || !props.searchResult.length
@@ -338,6 +345,7 @@ export default function SearchList(props: SearchListProps) {
                     theatreMode: open === video.url ? theatreMode : undefined,
                     isAdmin: props.isAdmin,
                     onClickEdit: props.onClickEdit,
+                    onClickTag: props.onClickTag,
                   }}
                 />
               );
@@ -367,6 +375,7 @@ export default function SearchList(props: SearchListProps) {
                     theatreMode: open === video.url ? theatreMode : undefined,
                     isAdmin: props.isAdmin,
                     onClickEdit: props.onClickEdit,
+                    onClickTag: props.onClickTag,
                     sources: group.sources as Video[],
                   }}
                 />

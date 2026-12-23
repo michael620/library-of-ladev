@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import Snackbar from '@mui/material/Snackbar';
 import IconButton from '@mui/material/IconButton';
 import Switch from '@mui/material/Switch';
 import HelpIcon from '@mui/icons-material/Help';
@@ -42,6 +43,11 @@ export interface SearchBarProps {
   setShowMatchPreviews: (next: boolean) => void;
   tags: TagsMap;
   isAdmin?: boolean;
+  onDirtyChange?: (isDirty: boolean) => void;
+}
+
+export interface SearchBarHandle {
+  addTagFilter: (tag: string, exclude: boolean) => void;
 }
 
 interface InitialQuery {
@@ -50,6 +56,33 @@ interface InitialQuery {
   /** The raw query when it doesn't parse, so the user can fix it in the input. */
   rawText: string;
   error: string | null;
+  isFullTextSearch: boolean;
+  isAscending: boolean;
+}
+
+/**
+ * A comparable key for a query, or null when the text doesn't parse. Tag order doesn't change
+ * the results, so it doesn't change the key.
+ */
+function queryKey(
+  model: TextModel,
+  filters: Filters,
+  isFullTextSearch: boolean,
+  isAscending: boolean
+): string | null {
+  const mode = searchModeOf(isFullTextSearch);
+  const parsed = parseQuery(modelToText(model), { mode });
+  if (parsed.error) return null;
+  const sorted: Filters = {
+    ...filters,
+    includeTags: [...filters.includeTags].sort(),
+    excludeTags: [...filters.excludeTags].sort(),
+  };
+  return JSON.stringify([
+    serializeQuery({ ast: parsed.ast, filters: sorted }, { mode }),
+    isFullTextSearch,
+    isAscending,
+  ]);
 }
 
 /** Splits the query from the server into text chips and filter chips. */
@@ -57,18 +90,29 @@ function initialQuery(searchParams: SearchParams | undefined): InitialQuery {
   const mode = searchModeOf(searchParams?.isFullTextSearch);
   const text = searchParams?.text ?? '';
   const parsed = parseQuery(text, { mode });
+  const isFullTextSearch = !!searchParams?.isFullTextSearch;
+  const isAscending = !!searchParams?.isAscending;
   if (parsed.error) {
-    return { model: emptyModel(), filters: emptyFilters(), rawText: text, error: parsed.error };
+    return {
+      model: emptyModel(),
+      filters: emptyFilters(),
+      rawText: text,
+      error: parsed.error,
+      isFullTextSearch,
+      isAscending,
+    };
   }
   return {
     model: astToModel(parsed.ast, { mode }),
     filters: parsed.filters,
     rawText: '',
     error: null,
+    isFullTextSearch,
+    isAscending,
   };
 }
 
-export default function SearchBar(props: SearchBarProps) {
+const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(function SearchBar(props, ref) {
   const {
     isLoading,
     setIsLoading,
@@ -80,11 +124,15 @@ export default function SearchBar(props: SearchBarProps) {
     isAdmin,
   } = props;
   const [initial] = useState<InitialQuery>(() => initialQuery(props.searchParams));
-  const [isFullTextSearch, setIsFullTextSearch] = useState<boolean>(
-    props.searchParams?.isFullTextSearch || false
+  const [appliedKey] = useState<string | null>(() =>
+    initial.error
+      ? null
+      : queryKey(initial.model, initial.filters, initial.isFullTextSearch, initial.isAscending)
   );
+  // Everything below is the draft: edits change it, and only a search applies it.
+  const [isFullTextSearch, setIsFullTextSearch] = useState<boolean>(initial.isFullTextSearch);
   const mode = searchModeOf(isFullTextSearch);
-  const [isAscending, setIsAscending] = useState<boolean>(props.searchParams?.isAscending || false);
+  const [isAscending, setIsAscending] = useState<boolean>(initial.isAscending);
   const [model, setModel] = useState<TextModel>(initial.model);
   const [filters, setFiltersState] = useState<Filters>(initial.filters);
   // Filter tokens typed in the box and an Enter in the same event must see the same filters.
@@ -95,6 +143,17 @@ export default function SearchBar(props: SearchBarProps) {
   const [filterAnchorEl, setFilterAnchorEl] = useState<HTMLElement | null>(null);
   const [filterFocusChip, setFilterFocusChip] = useState<FilterChip | null>(null);
   const [settingsAnchorEl, setSettingsAnchorEl] = useState<HTMLElement | null>(null);
+  const [pendingInput, setPendingInput] = useState<string>(initial.rawText);
+  const onInputValueChange = useCallback((value: string) => setPendingInput(value), []);
+  const [tagNotice, setTagNotice] = useState<string | null>(null);
+
+  const draftKey = queryKey(model, filters, isFullTextSearch, isAscending);
+  // Text still being typed counts too
+  const isDirty = draftKey === null || draftKey !== appliedKey || pendingInput.trim() !== '';
+  const { onDirtyChange } = props;
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const setFilters = (next: Filters) => {
     filtersRef.current = next;
@@ -132,7 +191,7 @@ export default function SearchBar(props: SearchBarProps) {
     setShowMatchPreviews(!showMatchPreviews);
   };
 
-  const runSearch = (m: TextModel, f: Filters) => {
+  const runSearch = (m: TextModel, f: Filters, asc: boolean = isAscending) => {
     const parsed = parseQuery(modelToText(m), { mode });
     if (parsed.error) {
       setSearchError(parsed.error);
@@ -146,7 +205,7 @@ export default function SearchBar(props: SearchBarProps) {
     if (isFullTextSearch) {
       data.isFullTextSearch = isFullTextSearch;
     }
-    if (isAscending) {
+    if (asc) {
       data.isAscending = true;
     }
     router.visit(isAdmin ? '/admin' : '/search', {
@@ -173,21 +232,12 @@ export default function SearchBar(props: SearchBarProps) {
     return error;
   };
 
-  /**
-   * Runs a search started from the filter row or dialog. Text still being typed in the box is
-   * committed first (as Enter would), so it isn't lost. `nextFilters` gets the current filters
-   * (including tokens the flush just added) and returns the filters to search with.
-   */
-  const runFilterSearch = (nextFilters: (current: Filters, flushed: FilterToken[]) => Filters) => {
+  /** Searches with the draft. Text still being typed is committed first, as Enter would. */
+  const searchDraft = (asc: boolean = isAscending) => {
+    setTagNotice(null);
     const flushed = inputRef.current?.flush() ?? { model, ok: true, filterTokens: [] };
-    const next = nextFilters(filtersRef.current, flushed.filterTokens);
-    setFilters(next);
-    if (!flushed.ok) {
-      // The input shows the error; keep the typed text and don't search.
-      setFilterAnchorEl(null);
-      return;
-    }
-    runSearch(flushed.model, next);
+    // The input shows the error, if any; keep the typed text and don't search.
+    if (flushed.ok) runSearch(flushed.model, filtersRef.current, asc);
   };
 
   const onEditFilter = (chip: FilterChip | null, anchorEl: HTMLElement) => {
@@ -198,13 +248,34 @@ export default function SearchBar(props: SearchBarProps) {
     setFilterFocusChip(chip);
     setFilterAnchorEl(anchorEl);
   };
-  // The dialog and Clear replace the filters, so tokens typed in the box are re-added on top.
-  const onApplyFilters = (fromDialog: Filters) =>
-    runFilterSearch((_current, flushed) => foldTokens(fromDialog, flushed).filters);
+  // These only change the draft. Text typed in the box stays there until Enter or search.
+  const onApplyFilters = (fromDialog: Filters, nextIsAscending: boolean, search: boolean) => {
+    setFilters(fromDialog);
+    setIsAscending(nextIsAscending);
+    closeFilterDialog();
+    if (search) searchDraft(nextIsAscending);
+  };
   const onRemoveFilter = (chip: FilterChip) =>
-    runFilterSearch((current) => removeFilterChip(current, chip));
-  const onClearFilters = () =>
-    runFilterSearch((_current, flushed) => foldTokens(emptyFilters(), flushed).filters);
+    setFilters(removeFilterChip(filtersRef.current, chip));
+  const onClearFilters = () => setFilters(emptyFilters());
+
+  useImperativeHandle(ref, () => ({
+    addTagFilter: (tag: string, exclude: boolean) => {
+      const current = filtersRef.current;
+      const label = `${exclude ? '-' : ''}tag: ${tag}`;
+      if ((exclude ? current.excludeTags : current.includeTags).includes(tag)) {
+        setTagNotice(`Already filtering by ${label}`);
+        return;
+      }
+      const base: Filters = {
+        ...current,
+        includeTags: current.includeTags.filter((t) => t !== tag),
+        excludeTags: current.excludeTags.filter((t) => t !== tag),
+      };
+      setFilters(foldTokens(base, [{ field: 'tag', negated: exclude, value: tag }]).filters);
+      setTagNotice(`Added filter ${label}`);
+    },
+  }));
 
   return (
     <>
@@ -222,6 +293,8 @@ export default function SearchBar(props: SearchBarProps) {
         showFullSearchBar={showFullSearchBar}
         initialInputValue={initial.rawText}
         error={searchError}
+        isDirty={isDirty}
+        onInputValueChange={onInputValueChange}
       />
       <Box
         display="flex"
@@ -237,15 +310,11 @@ export default function SearchBar(props: SearchBarProps) {
           onEdit={onEditFilter}
           onClear={onClearFilters}
         />
-        <Button
-          variant="text"
-          size="small"
-          onClick={toggleSettings}
-          endIcon={<SettingsIcon />}
-          sx={{ flexShrink: 0 }}
-        >
-          Settings
-        </Button>
+        <Box display="flex" flexDirection="row" sx={{ gap: 1, flexShrink: 0 }}>
+          <Button variant="text" size="small" onClick={toggleSettings} endIcon={<SettingsIcon />}>
+            Settings
+          </Button>
+        </Box>
       </Box>
       <Popper
         id={isSettingsOpen ? 'settings-popper' : undefined}
@@ -286,7 +355,7 @@ export default function SearchBar(props: SearchBarProps) {
                   <FormControlLabel
                     control={<Switch />}
                     checked={showTags}
-                    label={'Show tags in search results'}
+                    label={'Always show tags in list header'}
                     onChange={toggleShowTags}
                   />
                 </Box>
@@ -316,13 +385,28 @@ export default function SearchBar(props: SearchBarProps) {
           focusChip={filterFocusChip}
           tags={props.tags}
           isAscending={isAscending}
-          setIsAscending={setIsAscending}
-          appliedIsAscending={Boolean(props.searchParams?.isAscending)}
           onApply={onApplyFilters}
           onClose={closeFilterDialog}
         />
       ) : null}
       <HelpDialog open={isHelpDialogOpen} onClose={toggleHelpDialog} />
+      <Snackbar
+        open={tagNotice !== null}
+        autoHideDuration={6000}
+        onClose={(_event, reason) => {
+          if (reason !== 'clickaway') setTagNotice(null);
+        }}
+        message={tagNotice}
+        action={
+          isDirty ? (
+            <Button color="primary" size="small" onClick={() => searchDraft()} disabled={isLoading}>
+              Search
+            </Button>
+          ) : null
+        }
+      />
     </>
   );
-}
+});
+
+export default SearchBar;

@@ -14,6 +14,7 @@ const {
   parseQuery,
   serializeNode,
   emptyFilters,
+  dateValue,
   FILTER_FIELDS,
 } = require('./searchQuery');
 
@@ -149,7 +150,8 @@ function dateLabel(start, end) {
   if (start && end && start.slice(0, 4) === end.slice(0, 4)) {
     return `${start.slice(5)}..${end.slice(5)}`;
   }
-  return `${start || ''}..${end || ''}`;
+  if (start && end) return `${start}..${end}`;
+  return start ? `>=${start}` : `<=${end}`;
 }
 
 function filtersToChips(filters) {
@@ -187,7 +189,7 @@ function filtersToChips(filters) {
       key: 'date',
       field: 'date',
       negated: false,
-      value: `${f.startDate || ''}..${f.endDate || ''}`,
+      value: dateValue(f.startDate, f.endDate),
       label: `date: ${dateLabel(f.startDate, f.endDate)}`,
     });
   }

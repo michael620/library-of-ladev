@@ -5,6 +5,9 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
+import Box from '@mui/material/Box';
+import Chip from '@mui/material/Chip';
+import QueryChips from '@/components/QueryChips';
 
 export interface HelpDialogProps {
   open: boolean;
@@ -12,21 +15,63 @@ export interface HelpDialogProps {
 }
 
 interface SyntaxRowProps {
-  code: string;
+  query?: string;
+  literal?: string;
+  filterChip?: string;
+  fts?: boolean;
   children: ReactNode;
 }
 
-function SyntaxRow({ code, children }: SyntaxRowProps) {
+const NO_TAGS = {};
+
+function SyntaxRow({ query, literal, filterChip, fts, children }: SyntaxRowProps) {
   return (
     <>
-      <Typography display="inline" variant="body1" fontFamily={['monospace', 'monospace']}>
-        <b>{code}</b>
-      </Typography>
-      <Typography display="inline" variant="body1">
-        : {children}
-        <br />
+      <Box sx={{ minWidth: 0 }}>
+        {filterChip !== undefined ? (
+          <Chip label={filterChip} size="small" />
+        ) : query !== undefined ? (
+          <QueryChips compact params={{ text: query, isFullTextSearch: fts }} tags={NO_TAGS} />
+        ) : (
+          <Code>{literal}</Code>
+        )}
+      </Box>
+      <Typography variant="body1" sx={{ pt: 0.25, mb: { xs: 1, sm: 0 } }}>
+        {children}
       </Typography>
     </>
+  );
+}
+
+function Code({ children }: { children: ReactNode }) {
+  return (
+    <Box component="code" sx={{ fontFamily: 'monospace', fontWeight: 'bold' }}>
+      {children}
+    </Box>
+  );
+}
+
+function SyntaxTable({ children }: { children: ReactNode }) {
+  const header = { display: { xs: 'none', sm: 'block' }, color: 'text.secondary' };
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: '1fr', sm: 'max-content 1fr' },
+        columnGap: 3,
+        rowGap: 0.75,
+        alignItems: 'start',
+        my: 1,
+      }}
+    >
+      <Typography variant="caption" sx={header}>
+        Example
+      </Typography>
+      <Typography variant="caption" sx={header}>
+        Meaning
+      </Typography>
+      {children}
+    </Box>
   );
 }
 
@@ -54,75 +99,91 @@ export default function HelpDialog({ open, onClose }: HelpDialogProps) {
           </li>
         </Typography>
         <Typography variant="body1">
-          <b>Note</b>: Since timestamps are split by sentences, you may not find a phrase if it
-          spans across multiple sentences.
+          <b>Note</b>: You may not find a phrase if it spans across multiple sentences.
           <br />
           <br />
         </Typography>
         <Typography variant="h6">Search syntax</Typography>
-        <SyntaxRow code="a AND b">Both appear in the same sentence</SyntaxRow>
-        <SyntaxRow code="a OR b">Either appears</SyntaxRow>
-        <SyntaxRow code="NOT a  /  -a">
-          Exclude a
-        </SyntaxRow>
-        <SyntaxRow code="(a OR b) NOT c">
-          Brackets group terms. Brackets must be balanced. Without brackets NOT is applied first, then AND, then OR.
-        </SyntaxRow>
-        <SyntaxRow code="?">
-          Wildcard that matches one character. Note: If at the end of a word it's treated as ordinary punctuation.
-        </SyntaxRow>
-        <SyntaxRow code="*">Wildcard that matches zero or more characters.</SyntaxRow>
-        <SyntaxRow code={'"a, b?"'}>
-          Quotes match the exact text, but still case-insensitive.
-        </SyntaxRow>
         <Typography variant="body1">
-          <b>Note</b>: AND, OR and NOT must be uppercase. Lowercase and/or/not are ordinary words. Full Text Search works a little differently, see its section
-          below.
+          Terms display as chips in the search box, joined by AND/OR.
+        </Typography>
+        <SyntaxTable>
+          <SyntaxRow query="a b">Words without AND/OR between them are one phrase</SyntaxRow>
+          <SyntaxRow query="a AND b">Result will contain both a and b (in any order)</SyntaxRow>
+          <SyntaxRow query="a OR b">Result will contain a or b</SyntaxRow>
+          <SyntaxRow query="NOT a">
+            Exclude a. Typing <Code>-a</Code> works too
+          </SyntaxRow>
+          <SyntaxRow query="(a OR b) NOT c">
+            Brackets group terms into one chip. Without brackets order of operations is NOT, then
+            AND, then OR.
+          </SyntaxRow>
+          <SyntaxRow query="?er?er">
+            <b>?</b> is a wildcard that matches one character, so <Code>?er?er</Code> will match
+            both cerber and server.
+          </SyntaxRow>
+          <SyntaxRow query="n*ro">
+            <b>*</b> is a wildcard that matches zero or more characters, so <Code>n*ro</Code> will
+            match both neuro and nuero.
+          </SyntaxRow>
+          <SyntaxRow query={'"a, b?"'}>
+            Quotes match the exact text, but still case-insensitive.
+          </SyntaxRow>
+        </SyntaxTable>
+        <Typography variant="body1">
+          <b>Note</b>: AND, OR and NOT must be uppercase. Lowercase and/or/not are ordinary words.
+          Full Text Search (see below) works a little differently.
           <br />
           <br />
         </Typography>
         <Typography variant="h6">Filters</Typography>
         <Typography variant="body1">
-          Use the <b>+ Filter</b> button to filter by title, tag, and date. Applied filters show as chips. Click a chip to edit it, or click ✕ to remove it.
+          Use the <b>+ Filter</b> button to filter by title, tag, and date. Applied filters show as
+          chips.
           <br />
           <br />
-          You can also type/paste filters straight into the search box. Use quotes if the term has spaces.
+          You can also type/paste filters straight into the search box. Use quotes if the term has
+          spaces.
           <br />
         </Typography>
-        <SyntaxRow code="title:a">Video title contains the word</SyntaxRow>
-        <SyntaxRow code="tag:a">Include videos that have the tag</SyntaxRow>
-        <SyntaxRow code="-tag:a">Exclude videos that have the tag</SyntaxRow>
-        <SyntaxRow code="date:YYYY-MM-DD..YYYY-MM-DD">Date is within the range</SyntaxRow>
-        <SyntaxRow code="date:>=YYYY-MM-DD">On or after a date</SyntaxRow>
-        <SyntaxRow code="date:<=YYYY-MM-DD">On or before a date</SyntaxRow>
+        <SyntaxTable>
+          <SyntaxRow query="title:a">Video title contains the phrase</SyntaxRow>
+          <SyntaxRow query="tag:a">Include videos that have the tag</SyntaxRow>
+          <SyntaxRow query="-tag:a">Exclude videos that have the tag</SyntaxRow>
+          <SyntaxRow filterChip="date: YYYY-MM-DD..YYYY-MM-DD">Date is within the range</SyntaxRow>
+          <SyntaxRow filterChip="date: >=YYYY-MM-DD">On or after a date</SyntaxRow>
+          <SyntaxRow filterChip="date: <=YYYY-MM-DD">On or before a date</SyntaxRow>
+        </SyntaxTable>
         <Typography variant="body1">
           <br />
         </Typography>
         <Typography variant="h6">Full Text Search</Typography>
         <Typography variant="body1">
-          Toggle it from the <b>Settings</b> button. Search from the entire video transcript, no timestamp
+          Toggle it from the <b>Settings</b> button. Searches the entire video transcript and
+          returns snippets ranked by relevance, no timestamp
           <br />
           <br />
           The search syntax and filters work the same, with these differences:
           <br />
         </Typography>
-        <SyntaxRow code="a b">
-          All words must appear, in any order.
-        </SyntaxRow>
-        <SyntaxRow code="a or b">Lowercase or also means OR</SyntaxRow>
-        <SyntaxRow code={'NOT a b  /  -a b'}>
-          Only a is excluded (a), to exclude a phrase, use quotes
-        </SyntaxRow>
-        <SyntaxRow code={'"quoted text"'}>
-          Quotes only keep the words together as a phrase, punctuation is still ignored
-        </SyntaxRow>
-        <SyntaxRow code={'*  ?'}>Not supported: ignored like punctuation</SyntaxRow>
+        <SyntaxTable>
+          <SyntaxRow query="a or b" fts>
+            Lowercase or becomes OR, so typing <Code>a or b</Code> becomes <Code>a OR b</Code>
+          </SyntaxRow>
+          <SyntaxRow query="NOT a b" fts>
+            AND and NOT by default apply to one word. To apply to a phrase, use quotes (e.g.{' '}
+            <Code>NOT "a b"</Code>)
+          </SyntaxRow>
+          <SyntaxRow query={'"quoted text"'} fts>
+            Quotes only keep the words together as a phrase, punctuation is still ignored
+          </SyntaxRow>
+          <SyntaxRow literal="*  ?">Not supported: ignored like punctuation</SyntaxRow>
+        </SyntaxTable>
         <Typography variant="body1">
-          <b>Note</b>: Snippets are ranked by relevance. It doesn&apos;t work well if the search
-          terms match across a large context window.
-          <br />
-          <b>Tip</b>: You can use Full Text Search first, then search again once you find the exact
-          sentence with Full Text Search off to locate the timestamp.
+          <b>Tip</b>: Useful if you don't remember the exact wording of a sentence but remember some
+          keywords. Since snippets may not show the sentence you're looking for, you can use Full
+          Text Search first to find the video, then search for the sentence with default search to
+          locate the timestamp.
         </Typography>
       </DialogContent>
       <DialogActions>

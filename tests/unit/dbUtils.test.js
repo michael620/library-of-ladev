@@ -152,7 +152,7 @@ test(
     assert.equal(r.text, 'good ni*t tag:karaoke title:"a*b"', 'raw text is not wildcard-mapped');
     assert.equal(
       r.canonicalText,
-      'good ni*t title:a*b tag:karaoke tag:collab -tag:bye date:2026-01-01..'
+      'good ni*t title:a*b tag:karaoke tag:collab -tag:bye date:>=2026-01-01'
     );
     assert.ok(r.fetchSize > 0);
   })
