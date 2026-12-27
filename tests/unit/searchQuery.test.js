@@ -203,6 +203,27 @@ test('serializeQuery round-trips', () => {
   assert.equal(serializeQuery(parseQuery('date:2026-10-01..')), 'date:>=2026-10-01');
   assert.equal(serializeQuery(parseQuery('date:..2026-10-01')), 'date:<=2026-10-01');
 });
+test('serializeQuery groups a top-level OR when filters follow', () => {
+  for (const mode of ['ilike', 'fts']) {
+    for (const [text, filters] of [
+      ['a OR b OR c', { startDate: '2026-10-01', endDate: '2026-10-30' }],
+      ['a OR b', { includeTags: ['k'] }],
+      ['a OR b', { title: 'x' }],
+    ]) {
+      const r = { ...parseQuery(text, { mode }), filters: { ...emptyFilters(), ...filters } };
+      const out = serializeQuery(r, { mode });
+      assert.deepEqual(parseQuery(out, { mode }), r, `${mode}: ${out}`);
+    }
+  }
+  assert.equal(
+    serializeQuery({
+      ...parseQuery('a OR b'),
+      filters: { ...emptyFilters(), startDate: '2026-10-01' },
+    }),
+    '(a OR b) date:>=2026-10-01'
+  );
+  assert.equal(serializeQuery(parseQuery('a OR b')), 'a OR b');
+});
 test('serializeQuery keeps bare phrases apart in ilike mode', () => {
   for (const q of ['NOT -z b', 'x-ray NOT NOT night AND or', '"a b" c']) {
     const r = parseQuery(q);

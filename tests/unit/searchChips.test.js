@@ -5,6 +5,7 @@ const {
   emptyModel,
   astToModel,
   modelToText,
+  modelToEditText,
   toggleOp,
   toggleNot,
   removeChip,
@@ -398,4 +399,16 @@ test('fts: typing a lone dash keeps it pending until a space follows', () => {
   assert.equal(r.remaining, '-');
   const r2 = applyInput(r.model, 'NOT ', { mode: 'fts' });
   assert.match(applyInput(r2.model, '? ', { mode: 'fts' }).error, /nothing to search for/i);
+});
+
+test('modelToEditText keeps pending operators and round-trips through finalizeInput', () => {
+  const typed = applyInput(M, 'a OR b OR c AND NOT ', {}).model;
+  assert.equal(modelToEditText(typed), 'a OR b OR c AND NOT');
+  const m = astToModel(parseQuery('a OR b OR c').ast);
+  assert.equal(modelToEditText(m), 'a OR b OR c');
+  assert.equal(modelToEditText(M), '');
+  const grouped = finalizeInput(M, `(${modelToEditText(m)}) date:2026-10-01`, {});
+  assert.equal(grouped.error, null);
+  assert.deepEqual(grouped.model.chips, [c('(a OR b OR c)', false, true)]);
+  assert.deepEqual(grouped.filterTokens, [{ field: 'date', negated: false, value: '2026-10-01' }]);
 });

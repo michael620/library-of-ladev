@@ -12,6 +12,7 @@ import {
   emptyModel as emptyModelJs,
   astToModel as astToModelJs,
   modelToText as modelToTextJs,
+  modelToEditText as modelToEditTextJs,
   applyInput as applyInputJs,
   finalizeInput as finalizeInputJs,
   toggleOp as toggleOpJs,
@@ -48,6 +49,7 @@ export const astToModel = astToModelJs as (
   opts?: SearchModeOpts
 ) => TextModel;
 export const modelToText = modelToTextJs as (model: TextModel) => string;
+export const modelToEditText = modelToEditTextJs as (model: TextModel) => string;
 export const applyInput = applyInputJs as (
   model: TextModel,
   pending: string,

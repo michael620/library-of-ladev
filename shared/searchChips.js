@@ -70,6 +70,14 @@ function modelToText(model) {
     .join('');
 }
 
+/** Like modelToText, but keeps a pending trailing operator / NOT, for editing as plain text. */
+function modelToEditText(model) {
+  const parts = [modelToText(model)];
+  if (hasTrailingOp(model)) parts.push(model.ops[model.ops.length - 1]);
+  if (model.pendingNot) parts.push('NOT');
+  return parts.filter(Boolean).join(' ');
+}
+
 /** Re-parses the model text so precedence grouping is shown. Unparseable models are returned as is. */
 function regroup(model, opts) {
   const r = parseQuery(modelToText(model), optsOf(opts));
@@ -474,6 +482,7 @@ module.exports = {
   emptyModel,
   astToModel,
   modelToText,
+  modelToEditText,
   regroup,
   toggleOp,
   toggleNot,

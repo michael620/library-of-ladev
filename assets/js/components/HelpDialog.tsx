@@ -26,7 +26,13 @@ const NO_TAGS = {};
 
 function SyntaxRow({ query, literal, filterChip, fts, children }: SyntaxRowProps) {
   return (
-    <>
+    <Box
+      sx={{
+        display: { xs: 'block', sm: 'contents' },
+        py: 1,
+        '& + &': { borderTop: 1, borderColor: 'divider' },
+      }}
+    >
       <Box sx={{ minWidth: 0 }}>
         {filterChip !== undefined ? (
           <Chip label={filterChip} size="small" />
@@ -36,10 +42,10 @@ function SyntaxRow({ query, literal, filterChip, fts, children }: SyntaxRowProps
           <Code>{literal}</Code>
         )}
       </Box>
-      <Typography variant="body1" sx={{ pt: 0.25, mb: { xs: 1, sm: 0 } }}>
+      <Typography variant="body1" sx={{ pt: { xs: 0.5, sm: 0.25 } }}>
         {children}
       </Typography>
-    </>
+    </Box>
   );
 }
 
@@ -59,7 +65,7 @@ function SyntaxTable({ children }: { children: ReactNode }) {
         display: 'grid',
         gridTemplateColumns: { xs: '1fr', sm: 'max-content 1fr' },
         columnGap: 3,
-        rowGap: 0.75,
+        rowGap: { xs: 0, sm: 0.75 },
         alignItems: 'start',
         my: 1,
       }}
@@ -105,7 +111,8 @@ export default function HelpDialog({ open, onClose }: HelpDialogProps) {
         </Typography>
         <Typography variant="h6">Search syntax</Typography>
         <Typography variant="body1">
-          Terms display as chips in the search box, joined by AND/OR.
+          Terms display as editable chips in the search box. Use the <Code>{'</>'}</Code> button to
+          display as plain text.
         </Typography>
         <SyntaxTable>
           <SyntaxRow query="a b">Words without AND/OR between them are one phrase</SyntaxRow>

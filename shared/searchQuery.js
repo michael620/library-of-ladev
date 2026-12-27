@@ -532,8 +532,11 @@ function serializeFilters(filters) {
 }
 
 function serializeQuery({ ast, filters }, opts) {
-  const text = ast ? serializeNode(ast, opts) : '';
-  return [text, serializeFilters(filters || emptyFilters())].filter(Boolean).join(' ').trim();
+  const filterText = serializeFilters(filters || emptyFilters());
+  let text = ast ? serializeNode(ast, opts) : '';
+  // Without brackets filters can get ANDed with a OR term and get rejected
+  if (ast && ast.type === 'or' && filterText) text = `(${text})`;
+  return [text, filterText].filter(Boolean).join(' ').trim();
 }
 
 module.exports = {
