@@ -8,6 +8,9 @@ import ExpandMore from '@mui/icons-material/ExpandMore';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import EditIcon from '@mui/icons-material/Edit';
 import VideoLibraryIcon from '@mui/icons-material/VideoLibrary';
+import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
+import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
+import { chipIconSx } from '@/components/FilterChipRow';
 import Avatar from '@mui/material/Avatar';
 import ListItemAvatar from '@mui/material/ListItemAvatar';
 import Box from '@mui/material/Box';
@@ -44,6 +47,7 @@ export interface VideoListItemProps {
   onClickEdit?: (video: Video) => void;
   sources?: Video[];
   onClickTag?: (tag: string, exclude: boolean) => void;
+  onClickDate?: (date: string, onOrBefore: boolean) => void;
 }
 
 const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
@@ -64,6 +68,7 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
     onClickEdit,
     sources,
     onClickTag,
+    onClickDate,
   } = props;
   const { url, title, date, total, subtitles } = video;
   const ref = useRef<HTMLDivElement | null>(null);
@@ -100,6 +105,7 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
     }
     prevTheatreRef.current = isOpen ? effectiveTheatre : null;
   }, [isOpen, effectiveTheatre, theme.transitions.duration.standard]);
+  const previewSubtitles = video.matchedSubtitles ?? subtitles;
   let numMatches: number | undefined;
   if (!props.text) {
     numMatches = undefined;
@@ -124,6 +130,31 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
   const stopPropagation = (e: React.MouseEvent) => e.stopPropagation();
   const videoTags = video.tags || [];
   const showFullTags = (showTags || isOpen) && videoTags.length > 0;
+  const dateChip = (
+    <Chip
+      icon={<CalendarTodayOutlinedIcon />}
+      label={date}
+      size="small"
+      variant="outlined"
+      onClick={
+        onClickDate
+          ? (e) => {
+              e.stopPropagation();
+              onClickDate(date, e.shiftKey);
+            }
+          : undefined
+      }
+      onMouseDown={onClickDate ? stopPropagation : undefined}
+      // Center chip w/ title
+      sx={{
+        verticalAlign: 'middle',
+        position: 'relative',
+        top: '-1px',
+        my: '2px',
+        ...chipIconSx(true),
+      }}
+    />
+  );
   return (
     <ListItem disablePadding sx={{ display: 'block', scrollMarginTop: 64 }}>
       <ListItemButton onClick={() => handleClickSubtitleListItem(url, video, i)}>
@@ -133,7 +164,20 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
         <ListItemText
           primary={
             <Box display="flex" flexDirection="row" alignItems="center" sx={{ gap: 1 }}>
-              <span>{`${title} - ${date}`}</span>
+              <span>
+                {`${title} `}
+                {onClickDate ? (
+                  <Tooltip
+                    title="Filter on or after this date (Shift-click: on or before)"
+                    enterDelay={500}
+                    describeChild
+                  >
+                    {dateChip}
+                  </Tooltip>
+                ) : (
+                  dateChip
+                )}
+              </span>
               {hasMultipleSources ? (
                 <Tooltip title="This stream has multiple sources. Switch between them from the video options (⋮) menu.">
                   <Chip
@@ -160,6 +204,7 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
                         describeChild
                       >
                         <Chip
+                          icon={<LocalOfferOutlinedIcon />}
                           label={tag}
                           size="small"
                           color={props.tags[tag]?.color}
@@ -171,7 +216,13 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
                         />
                       </Tooltip>
                     ) : (
-                      <Chip key={i} label={tag} size="small" color={props.tags[tag]?.color} />
+                      <Chip
+                        key={i}
+                        icon={<LocalOfferOutlinedIcon />}
+                        label={tag}
+                        size="small"
+                        color={props.tags[tag]?.color}
+                      />
                     )
                   )}
                 </Box>
@@ -191,8 +242,8 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
                 ''
               )}
               {showMatchPreviews
-                ? video.subtitles
-                  ? video.subtitles.slice(0, 3).map((subtitle, j) => (
+                ? previewSubtitles
+                  ? previewSubtitles.slice(0, 3).map((subtitle, j) => (
                       <Typography
                         key={j}
                         noWrap

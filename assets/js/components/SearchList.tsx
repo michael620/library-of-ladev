@@ -24,6 +24,7 @@ import type {
   LiveCurrentVideo,
 } from '@/types';
 import type { Collection } from '@/utils/bookmarks';
+import { recordHistory } from '@/utils/history';
 
 /**
  * Snackbar payload returned from the page-level bookmark handlers.
@@ -50,6 +51,7 @@ export interface SearchListProps {
   hasPendingChanges?: boolean;
   /** True in the /bookmarks page; suppresses pagination and tweaks copy. */
   bookmarksMode?: boolean;
+  historyMode?: boolean;
   noMoreResultsToFetch?: boolean;
   onFetchMoreResults: (node: HTMLElement | null) => void;
   onFetchMoreSubtitles: (node: HTMLElement | null, i: number, url: string) => void;
@@ -66,6 +68,7 @@ export interface SearchListProps {
   isAdmin?: boolean;
   onClickEdit?: (video: Video) => void;
   onClickTag?: (tag: string, exclude: boolean) => void;
+  onClickDate?: (date: string, onOrBefore: boolean) => void;
 }
 
 export default function SearchList(props: SearchListProps) {
@@ -170,9 +173,14 @@ export default function SearchList(props: SearchListProps) {
     setMobileOptionsAnchorEl(null);
   }, []);
 
-  const handleClickSubtitle = useCallback((startTime: number) => {
-    player.current?.seekTo(startTime);
-  }, []);
+  const { historyMode } = props;
+  const handleClickSubtitle = useCallback(
+    (subtitle: SubtitleWithVideo) => {
+      player.current?.seekTo(subtitle.startTime);
+      if (!historyMode) recordHistory(subtitle);
+    },
+    [historyMode]
+  );
 
   const showSnackbar = useCallback((message: string) => {
     setSnackbarMessage(message);
@@ -260,9 +268,11 @@ export default function SearchList(props: SearchListProps) {
   // Search results list every source of a stream: count streams (groups), not rows.
   const streamCount = new Set(props.searchResult?.map((v) => v.groupId ?? v.url)).size;
   if (props.bookmarksMode) {
-    searchResultText = `Displaying ${props.searchResult?.length || 0} bookmarked video${
-      (props.searchResult?.length || 0) === 1 ? '' : 's'
-    }.`;
+    const count = props.searchResult?.length || 0;
+    const videos = `video${count === 1 ? '' : 's'}`;
+    searchResultText = historyMode
+      ? `Displaying ${count} recently viewed ${videos}.`
+      : `Displaying ${count} bookmarked ${videos}.`;
   } else {
     if (!props.searchResult?.length) {
       searchResultText = 'No results.';
@@ -299,7 +309,6 @@ export default function SearchList(props: SearchListProps) {
     return groupSources(props.searchResult, selectedSourceByGroup);
   }, [props.bookmarksMode, props.searchResult, selectedSourceByGroup]);
 
-  // The group whose source is currently open, for the options popper.
   const openGroup = useMemo(() => {
     if (!liveCurrentVideo) return null;
     return groupedSources.find((g) => g.sources.some((s) => s.url === liveCurrentVideo.video.url));
@@ -346,6 +355,7 @@ export default function SearchList(props: SearchListProps) {
                     isAdmin: props.isAdmin,
                     onClickEdit: props.onClickEdit,
                     onClickTag: props.onClickTag,
+                    onClickDate: props.onClickDate,
                   }}
                 />
               );
@@ -376,6 +386,7 @@ export default function SearchList(props: SearchListProps) {
                     isAdmin: props.isAdmin,
                     onClickEdit: props.onClickEdit,
                     onClickTag: props.onClickTag,
+                    onClickDate: props.onClickDate,
                     sources: group.sources as Video[],
                   }}
                 />

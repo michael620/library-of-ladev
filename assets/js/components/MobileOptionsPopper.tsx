@@ -59,7 +59,7 @@ export default function MobileOptionsPopper(props: MobileOptionsPopperProps) {
       anchorEl={anchorEl}
       placement="bottom-end"
     >
-      <ClickAwayListener onClickAway={handleClickAway}>
+      <ClickAwayListener touchEvent={false} onClickAway={handleClickAway}>
         <Box
           display="flex"
           flexDirection="row"

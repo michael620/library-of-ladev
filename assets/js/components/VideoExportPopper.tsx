@@ -138,7 +138,7 @@ export default function VideoExportPopper(props: VideoExportPopperProps) {
       anchorEl={anchorEl}
       placement="bottom-end"
     >
-      <ClickAwayListener onClickAway={close}>
+      <ClickAwayListener touchEvent={false} onClickAway={close}>
         <Card onKeyDown={onPopperKeyDown}>
           <CardContent>
             <Box display="flex" justifyContent="flex-end">

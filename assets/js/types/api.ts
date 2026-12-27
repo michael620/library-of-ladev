@@ -23,6 +23,8 @@ export interface Video {
   total?: number;
   /** Set client-side after a "Load all subtitles" round-trip completes. */
   allSubtitlesFetched?: boolean;
+  /** The matched lines from before "Load all subtitles" replaced `subtitles` with every line. */
+  matchedSubtitles?: Subtitle[];
   /** Set client-side once the subtitle paginator has run out. */
   noMoreSubtitlesToFetch?: boolean;
 }
@@ -31,11 +33,7 @@ export type SearchResult = Video[];
 
 export interface TagDescriptor {
   text: string;
-  /**
-   * One of the named MUI palette keys that this app's theme actually maps. Excludes
-   * `'default'` deliberately — the Chip background lookup `theme.palette[color][mode]`
-   * has no entry for `default`, so allowing it would silently render undefined.
-   */
+  /** Passed to the Chip `color` prop. */
   color: 'primary' | 'secondary' | 'info' | 'error' | 'success' | 'warning';
   order: number;
 }

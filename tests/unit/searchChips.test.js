@@ -143,8 +143,11 @@ test('filter chips', () => {
   let f = addFilterToken(emptyFilters(), { field: 'tag', negated: true, value: 'collab' });
   f = addFilterToken(f, { field: 'date', negated: false, value: '2026-10-01..2026-10-30' });
   assert.deepEqual(
-    filtersToChips(f).map((x) => x.label),
-    ['-tag: collab', 'date: 10-01..10-30']
+    filtersToChips(f).map((x) => [x.negated, x.text]),
+    [
+      [true, 'collab'],
+      [false, '10-01..10-30'],
+    ]
   );
   assert.deepEqual(removeFilterChip(f, filtersToChips(f)[0]).excludeTags, []);
   assert.ok(addFilterToken(f, { field: 'date', negated: false, value: '2026-99-01' }).error);
@@ -188,14 +191,14 @@ test('addFilterToken: title replaces, tags dedupe, dates intersect, negation lim
   assert.ok(addFilterToken(f, { field: 'tag', negated: false, value: '' }).error);
 });
 
-test('filtersToChips labels and removal', () => {
+test('filtersToChips text and removal', () => {
   let f = addFilterToken(emptyFilters(), { field: 'title', negated: false, value: 'big' });
   f = addFilterToken(f, { field: 'tag', negated: false, value: 'karaoke' });
   f = addFilterToken(f, { field: 'date', negated: false, value: '2025-12-01..2026-01-31' });
   const chips = filtersToChips(f);
   assert.deepEqual(
-    chips.map((x) => x.label),
-    ['title: big', 'tag: karaoke', 'date: 2025-12-01..2026-01-31']
+    chips.map((x) => x.text),
+    ['big', 'karaoke', '2025-12-01..2026-01-31']
   );
   assert.equal(new Set(chips.map((x) => x.key)).size, 3);
   const g = removeFilterChip(removeFilterChip(removeFilterChip(f, chips[0]), chips[1]), chips[2]);
@@ -205,14 +208,27 @@ test('filtersToChips labels and removal', () => {
     negated: false,
     value: '>=2026-03-01',
   });
-  assert.equal(filtersToChips(open)[0].label, 'date: >=2026-03-01');
   assert.equal(filtersToChips(open)[0].value, '>=2026-03-01');
   const openEnd = addFilterToken(emptyFilters(), {
     field: 'date',
     negated: false,
     value: '<2026-03-01',
   });
-  assert.equal(filtersToChips(openEnd)[0].label, 'date: <=2026-02-28');
+  assert.equal(filtersToChips(openEnd)[0].text, '<=2026-02-28');
+  const oneDay = { ...emptyFilters(), startDate: '2026-12-19', endDate: '2026-12-19' };
+  assert.equal(filtersToChips(oneDay)[0].text, '2026-12-19');
+  assert.equal(filtersToChips(oneDay)[0].value, '2026-12-19');
+  assert.equal(filtersToChips(open)[0].text, '>=2026-03-01');
+  const excluded = addFilterToken(emptyFilters(), { field: 'tag', negated: true, value: 'collab' });
+  assert.deepEqual(
+    filtersToChips(excluded).map((x) => [x.negated, x.text, x.value]),
+    [[true, 'collab', 'collab']]
+  );
+  assert.deepEqual(parseQuery('date:2026-12-19').filters, {
+    ...emptyFilters(),
+    startDate: '2026-12-19',
+    endDate: '2026-12-19',
+  });
 });
 
 test('applyInput: quoted phrase commits on space and a trailing word run waits', () => {

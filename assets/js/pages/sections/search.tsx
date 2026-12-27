@@ -85,6 +85,9 @@ export default function Search(props: SearchPageProps) {
   const handleClickTag = useCallback((tag: string, exclude: boolean) => {
     searchBarRef.current?.addTagFilter(tag, exclude);
   }, []);
+  const handleClickDate = useCallback((date: string, onOrBefore: boolean) => {
+    searchBarRef.current?.addDateFilter(date, onOrBefore);
+  }, []);
 
   useEffect(() => {
     const id = ensureDefaultCollection();
@@ -262,10 +265,13 @@ export default function Search(props: SearchPageProps) {
     if (!subtitleResult || !searchResult) return;
     if (subtitleResult.subtitles && subtitleResult.i <= (searchResult.length || 0)) {
       const newResults = [...searchResult];
-      newResults[subtitleResult.i].subtitles = subtitleResult.subtitles;
-      newResults[subtitleResult.i].noMoreSubtitlesToFetch = true;
-      if (subtitleResult.allSubtitlesFetched)
-        newResults[subtitleResult.i].allSubtitlesFetched = true;
+      const video = newResults[subtitleResult.i];
+      if (subtitleResult.allSubtitlesFetched) {
+        video.matchedSubtitles ??= video.subtitles ?? [];
+        video.allSubtitlesFetched = true;
+      }
+      video.subtitles = subtitleResult.subtitles;
+      video.noMoreSubtitlesToFetch = true;
       setSearchResult(newResults);
       setIsLoadingSubtitle(false);
     } else {
@@ -400,6 +406,7 @@ export default function Search(props: SearchPageProps) {
           isAdmin={props.isAdmin}
           onClickEdit={(video) => setEditingVideo(video)}
           onClickTag={handleClickTag}
+          onClickDate={handleClickDate}
         />
       </Paper>
       <AdminEditDialog

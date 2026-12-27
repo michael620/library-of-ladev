@@ -67,8 +67,10 @@ export interface FilterChip {
   key: string;
   field: FilterField;
   negated: boolean;
+  /** As typed after `field:`. */
   value: string;
-  label: string;
+  /** Shown on the chip, next to an icon for the field: a date range drops a shared year. */
+  text: string;
 }
 
 export interface ApplyInputResult {

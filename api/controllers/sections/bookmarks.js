@@ -22,6 +22,7 @@ module.exports = {
     const { getBookmarkBackupMetadata } = require('../../utils/dbUtils');
     const { parseSubtitleIds } = require('../../utils/bookmarkValidators');
     const props = {
+      view: this.req.path === '/history' ? 'history' : 'bookmarks',
       tags: sails.hooks['db-refresh'].getTags(),
       sort,
       unresolvedIds: [],

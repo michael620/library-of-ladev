@@ -114,7 +114,7 @@ export default function SearchFilterPopper(props: SearchFilterPopperProps) {
 
   return (
     <Popper id="advanced-search-popper" open anchorEl={anchorEl} placement="bottom-start">
-      <ClickAwayListener onClickAway={onClose}>
+      <ClickAwayListener touchEvent={false} onClickAway={onClose}>
         <Card
           onKeyDown={(event) => {
             if (event.key === 'Escape') onClose();

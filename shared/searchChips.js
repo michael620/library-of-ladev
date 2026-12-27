@@ -155,6 +155,7 @@ function addFilterToken(filters, token) {
 }
 
 function dateLabel(start, end) {
+  if (start && start === end) return start;
   if (start && end && start.slice(0, 4) === end.slice(0, 4)) {
     return `${start.slice(5)}..${end.slice(5)}`;
   }
@@ -171,7 +172,7 @@ function filtersToChips(filters) {
       field: 'title',
       negated: false,
       value: f.title,
-      label: `title: ${f.title}`,
+      text: f.title,
     });
   }
   for (const tag of f.includeTags) {
@@ -180,7 +181,7 @@ function filtersToChips(filters) {
       field: 'tag',
       negated: false,
       value: tag,
-      label: `tag: ${tag}`,
+      text: tag,
     });
   }
   for (const tag of f.excludeTags) {
@@ -189,7 +190,7 @@ function filtersToChips(filters) {
       field: 'tag',
       negated: true,
       value: tag,
-      label: `-tag: ${tag}`,
+      text: tag,
     });
   }
   if (f.startDate || f.endDate) {
@@ -198,7 +199,7 @@ function filtersToChips(filters) {
       field: 'date',
       negated: false,
       value: dateValue(f.startDate, f.endDate),
-      label: `date: ${dateLabel(f.startDate, f.endDate)}`,
+      text: dateLabel(f.startDate, f.endDate),
     });
   }
   return chips;

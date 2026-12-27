@@ -24,6 +24,7 @@ import {
   astToModel,
   emptyFilters,
   emptyModel,
+  filtersToChips,
   modelToText,
   parseQuery,
   removeFilterChip,
@@ -48,6 +49,8 @@ export interface SearchBarProps {
 
 export interface SearchBarHandle {
   addTagFilter: (tag: string, exclude: boolean) => void;
+  /** Sets one end of the date range: on or after `date`, or on or before it. */
+  addDateFilter: (date: string, onOrBefore: boolean) => void;
 }
 
 interface InitialQuery {
@@ -275,6 +278,34 @@ const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(function SearchBar
       setFilters(foldTokens(base, [{ field: 'tag', negated: exclude, value: tag }]).filters);
       setTagNotice(`Added filter ${label}`);
     },
+    addDateFilter: (date: string, onOrBefore: boolean) => {
+      const current = filtersRef.current;
+      const dateLabel = (f: Filters) =>
+        `date: ${filtersToChips(f).find((c) => c.field === 'date')?.value}`;
+      if ((onOrBefore ? current.endDate : current.startDate) === date) {
+        setTagNotice(`Already filtering by ${dateLabel(current)}`);
+        return;
+      }
+      // The other end stays, so a click and a Shift-click make a range. If it would leave the
+      // range empty, it goes instead.
+      const next: Filters = onOrBefore
+        ? {
+            ...current,
+            endDate: date,
+            startDate: current.startDate && current.startDate > date ? null : current.startDate,
+          }
+        : {
+            ...current,
+            startDate: date,
+            endDate: current.endDate && current.endDate < date ? null : current.endDate,
+          };
+      setFilters(next);
+      setTagNotice(
+        `${current.startDate || current.endDate ? 'Changed filter to' : 'Added filter'} ${dateLabel(
+          next
+        )}`
+      );
+    },
   }));
 
   return (
@@ -322,7 +353,7 @@ const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(function SearchBar
         anchorEl={settingsAnchorEl}
         placement="bottom-end"
       >
-        <ClickAwayListener onClickAway={closeSettings}>
+        <ClickAwayListener touchEvent={false} onClickAway={closeSettings}>
           <Card onKeyDown={onPopperKeyDown(closeSettings)}>
             <CardContent>
               <Box display="flex" justifyContent="flex-end">

@@ -6,8 +6,8 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
 import QueryChips from '@/components/QueryChips';
+import { FilterChipView } from '@/components/FilterChipRow';
 
 export interface HelpDialogProps {
   open: boolean;
@@ -17,14 +17,17 @@ export interface HelpDialogProps {
 interface SyntaxRowProps {
   query?: string;
   literal?: string;
-  filterChip?: string;
+  /** A date filter value, e.g. `>=YYYY-MM-DD`: placeholders don't parse as a query. */
+  dateFilter?: string;
   fts?: boolean;
+  /** Also show `query` as typed: filter chips show an icon instead of their `field:` syntax. */
+  showTyped?: boolean;
   children: ReactNode;
 }
 
 const NO_TAGS = {};
 
-function SyntaxRow({ query, literal, filterChip, fts, children }: SyntaxRowProps) {
+function SyntaxRow({ query, literal, dateFilter, fts, showTyped, children }: SyntaxRowProps) {
   return (
     <Box
       sx={{
@@ -34,8 +37,17 @@ function SyntaxRow({ query, literal, filterChip, fts, children }: SyntaxRowProps
       }}
     >
       <Box sx={{ minWidth: 0 }}>
-        {filterChip !== undefined ? (
-          <Chip label={filterChip} size="small" />
+        {dateFilter !== undefined ? (
+          <TypedExample text={`date:${dateFilter}`}>
+            <FilterChipView
+              chip={{ field: 'date', negated: false, value: dateFilter, text: dateFilter }}
+              tags={NO_TAGS}
+            />
+          </TypedExample>
+        ) : query !== undefined && showTyped ? (
+          <TypedExample text={query}>
+            <QueryChips compact params={{ text: query, isFullTextSearch: fts }} tags={NO_TAGS} />
+          </TypedExample>
         ) : query !== undefined ? (
           <QueryChips compact params={{ text: query, isFullTextSearch: fts }} tags={NO_TAGS} />
         ) : (
@@ -45,6 +57,15 @@ function SyntaxRow({ query, literal, filterChip, fts, children }: SyntaxRowProps
       <Typography variant="body1" sx={{ pt: { xs: 0.5, sm: 0.25 } }}>
         {children}
       </Typography>
+    </Box>
+  );
+}
+
+function TypedExample({ text, children }: { text: string; children: ReactNode }) {
+  return (
+    <Box display="flex" alignItems="center" flexWrap="wrap" sx={{ gap: 1 }}>
+      <Code>{text}</Code>
+      {children}
     </Box>
   );
 }
@@ -154,12 +175,18 @@ export default function HelpDialog({ open, onClose }: HelpDialogProps) {
           <br />
         </Typography>
         <SyntaxTable>
-          <SyntaxRow query="title:a">Video title contains the phrase</SyntaxRow>
-          <SyntaxRow query="tag:a">Include videos that have the tag</SyntaxRow>
-          <SyntaxRow query="-tag:a">Exclude videos that have the tag</SyntaxRow>
-          <SyntaxRow filterChip="date: YYYY-MM-DD..YYYY-MM-DD">Date is within the range</SyntaxRow>
-          <SyntaxRow filterChip="date: >=YYYY-MM-DD">On or after a date</SyntaxRow>
-          <SyntaxRow filterChip="date: <=YYYY-MM-DD">On or before a date</SyntaxRow>
+          <SyntaxRow query="title:a" showTyped>
+            Video title contains the phrase
+          </SyntaxRow>
+          <SyntaxRow query="tag:a" showTyped>
+            Include videos that have the tag
+          </SyntaxRow>
+          <SyntaxRow query="-tag:a" showTyped>
+            Exclude videos that have the tag
+          </SyntaxRow>
+          <SyntaxRow dateFilter="YYYY-MM-DD..YYYY-MM-DD">Date is within the range</SyntaxRow>
+          <SyntaxRow dateFilter=">=YYYY-MM-DD">On or after a date</SyntaxRow>
+          <SyntaxRow dateFilter="<=YYYY-MM-DD">On or before a date</SyntaxRow>
         </SyntaxTable>
         <Typography variant="body1">
           <br />

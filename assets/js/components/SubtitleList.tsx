@@ -34,7 +34,7 @@ export interface SubtitleListProps {
   subtitleContainerRef: MutableRefObject<ListImperativeAPI | null>;
   video: Video | null | undefined;
   i: number | undefined;
-  handleClickSubtitle: (startTime: number) => void;
+  handleClickSubtitle: (subtitle: SubtitleWithVideo) => void;
   currentTime: number | null;
   handleClickCopy: (event: React.MouseEvent<HTMLElement>, text: string) => void;
   isLoadingSubtitle: boolean;

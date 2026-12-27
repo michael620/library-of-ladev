@@ -11,6 +11,7 @@ import HomeIcon from '@mui/icons-material/Home';
 import MenuIcon from '@mui/icons-material/Menu';
 import SearchIcon from '@mui/icons-material/Search';
 import BookmarkIcon from '@mui/icons-material/Bookmark';
+import HistoryIcon from '@mui/icons-material/History';
 import ApiIcon from '@mui/icons-material/Api';
 import HelpIcon from '@mui/icons-material/Help';
 import InfoIcon from '@mui/icons-material/Info';
@@ -94,6 +95,7 @@ export default function NewAppLayout({ children }: NewAppLayoutProps) {
     { label: 'Home', icon: <HomeIcon />, href: '/' },
     { label: 'Search', icon: <SearchIcon />, href: '/search' },
     { label: 'Bookmarks', icon: <BookmarkIcon />, href: '/bookmarks' },
+    { label: 'History', icon: <HistoryIcon />, href: '/history' },
     { label: 'API', icon: <ApiIcon />, href: '/docs', external: true },
     { label: 'Help', icon: <HelpIcon />, onClick: () => setHelpDialogOpen(true) },
     {

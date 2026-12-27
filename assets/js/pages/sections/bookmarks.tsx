@@ -22,6 +22,10 @@ import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
 import Divider from '@mui/material/Divider';
 import Chip from '@mui/material/Chip';
+import ListSubheader from '@mui/material/ListSubheader';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Switch from '@mui/material/Switch';
+import HistoryIcon from '@mui/icons-material/History';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import Accordion from '@mui/material/Accordion';
@@ -56,6 +60,15 @@ import {
   validateImport,
 } from '@/utils/bookmarks';
 import type { Collection, ItemsMap, BookmarkItem, BackupView } from '@/utils/bookmarks';
+import {
+  HISTORY_KEY,
+  getHistory,
+  removeFromHistory,
+  clearHistory,
+  isHistoryPaused,
+  setHistoryPaused,
+} from '@/utils/history';
+import type { HistoryItem } from '@/utils/history';
 import type {
   BookmarksSort,
   FallbackCandidate,
@@ -65,6 +78,7 @@ import type {
 } from '@/types';
 
 export interface BookmarksPageProps {
+  view: 'bookmarks' | 'history';
   tags: TagsMap;
   sort: BookmarksSort;
   searchResult: SearchResult;
@@ -75,12 +89,21 @@ export interface BookmarksPageProps {
 
 type ActiveBackupView = BackupView & { filename: string };
 
+const HISTORY_VIEW_ID = '__history__';
+
+type ListedItem = Pick<BookmarkItem, 'id' | 'subtitleId' | 'videoUrl' | 'startTime'>;
+
 Bookmarks.layout = (page: React.ReactNode) => <NewAppLayout>{page}</NewAppLayout>;
 
 export default function Bookmarks(props: BookmarksPageProps) {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [items, setItems] = useState<ItemsMap>({});
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
+  // Where the bookmark toggle saves to while the history is shown.
+  const [saveTargetId, setSaveTargetId] = useState<string | null>(null);
+  const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
+  const [historyPaused, setHistoryPausedState] = useState<boolean>(isHistoryPaused);
+  const [clearHistoryOpen, setClearHistoryOpen] = useState(false);
   const [sort, setSort] = useState<BookmarksPageProps['sort']>('recency');
   const [showTags] = useState<boolean>(localStorage.getItem('settings-showTags') === 'true');
   const [syncSubtitles, setSyncSubtitles] = useState<boolean>(
@@ -107,24 +130,48 @@ export default function Bookmarks(props: BookmarksPageProps) {
   const refreshLocal = useCallback(() => {
     setCollections(getCollections());
     setItems(getItems());
+    setHistoryItems(getHistory());
   }, []);
 
   useEffect(() => {
     const id = ensureDefaultCollection();
-    setCollections(getCollections());
-    setItems(getItems());
-    setActiveCollectionId(id);
+    refreshLocal();
+    setSaveTargetId(id);
+    setActiveCollectionId(props.view === 'history' ? HISTORY_VIEW_ID : id);
+    // Only the initial view comes from the URL; later responses reuse this component.
   }, []);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === HISTORY_KEY || e.key.startsWith('bookmarks-')) {
+        refreshLocal();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [refreshLocal]);
+
+  const isHistoryView = activeCollectionId === HISTORY_VIEW_ID;
+
+  useEffect(() => {
+    if (activeCollectionId && !isHistoryView) setSaveTargetId(activeCollectionId);
+  }, [activeCollectionId, isHistoryView]);
+  const bookmarkTargetId = isHistoryView ? saveTargetId : activeCollectionId;
+  const bookmarkTarget = useMemo(
+    () => collections.find((c) => c.id === bookmarkTargetId),
+    [collections, bookmarkTargetId]
+  );
 
   const activeCollection = useMemo(
     () => collections.find((c) => c.id === activeCollectionId),
     [collections, activeCollectionId]
   );
 
-  const collectionItems = useMemo(() => {
+  const collectionItems = useMemo<ListedItem[]>(() => {
+    if (isHistoryView) return historyItems;
     if (!activeCollection) return [];
     return activeCollection.bookmarkIds.map((id) => items[id]).filter(Boolean);
-  }, [activeCollection, items]);
+  }, [isHistoryView, historyItems, activeCollection, items]);
 
   const subtitleIds = useMemo(
     () => collectionItems.map((it) => it.subtitleId).filter(Number.isInteger),
@@ -135,15 +182,15 @@ export default function Bookmarks(props: BookmarksPageProps) {
     if (!activeCollectionId) return;
     if (isBackupView) return;
     router.post(
-      '/bookmarks',
+      isHistoryView ? '/history' : '/bookmarks',
       { subtitleIds, sort },
       {
         preserveState: true,
         preserveScroll: true,
-        preserveUrl: true,
+        replace: true,
       }
     );
-  }, [activeCollectionId, subtitleIds, sort, isBackupView]);
+  }, [activeCollectionId, isHistoryView, subtitleIds, sort, isBackupView]);
 
   useEffect(() => {
     if (!activeCollectionId) return;
@@ -159,6 +206,12 @@ export default function Bookmarks(props: BookmarksPageProps) {
     const unresolved = props.unresolvedIds || [];
     if (unresolved.length === 0) {
       setCandidates([]);
+      return;
+    }
+    if (isHistoryView) {
+      setCandidates([]);
+      removeFromHistory(unresolved.map(String));
+      setHistoryItems(getHistory());
       return;
     }
     const unresolvedSet = new Set(unresolved.map(String));
@@ -188,13 +241,14 @@ export default function Bookmarks(props: BookmarksPageProps) {
       })
       .catch(() => setCandidates([]))
       .finally(() => setLoadingFallback(false));
-  }, [props.unresolvedIds, collectionItems, isBackupView]);
+  }, [props.unresolvedIds, collectionItems, isBackupView, isHistoryView]);
 
   const unresolvedItems = useMemo(() => {
+    if (isHistoryView) return [];
     const unresolved = props.unresolvedIds || [];
     const set = new Set(unresolved.map(String));
     return collectionItems.filter((it) => set.has(String(it.subtitleId)));
-  }, [props.unresolvedIds, collectionItems]);
+  }, [props.unresolvedIds, collectionItems, isHistoryView]);
 
   const candidatesByPair = useMemo(() => {
     const map = new Map<string, FallbackCandidate[]>();
@@ -209,7 +263,20 @@ export default function Bookmarks(props: BookmarksPageProps) {
 
   const handleSelectCollection = (id: string) => {
     setActiveCollectionId(id);
-    setLastUsedCollectionId(id);
+    if (id !== HISTORY_VIEW_ID) setLastUsedCollectionId(id);
+  };
+
+  const handleToggleHistoryPaused = () => {
+    const next = !historyPaused;
+    setHistoryPaused(next);
+    setHistoryPausedState(next);
+  };
+
+  const handleClearHistory = () => {
+    clearHistory();
+    setHistoryItems([]);
+    setClearHistoryOpen(false);
+    showSnackbar('History cleared');
   };
 
   const handleSortChange = (event: SelectChangeEvent<BookmarksPageProps['sort']>) => {
@@ -375,7 +442,7 @@ export default function Bookmarks(props: BookmarksPageProps) {
     showSnackbar('Added to collection');
   };
 
-  const handleDiscardOriginal = (staleItem: BookmarkItem) => {
+  const handleDiscardOriginal = (staleItem: ListedItem) => {
     if (!activeCollectionId) return;
     removeFromCollection(activeCollectionId, String(staleItem.subtitleId));
     refreshLocal();
@@ -385,17 +452,16 @@ export default function Bookmarks(props: BookmarksPageProps) {
 
   const handleBookmarkToggle = useCallback(
     (subtitleData: SubtitleWithVideo) => {
-      if (!activeCollectionId) return null;
+      if (!bookmarkTargetId) return null;
       const itemId = String(subtitleData.subtitleId);
-      const collection = getCollectionById(activeCollectionId);
+      const collection = getCollectionById(bookmarkTargetId);
       const collectionName = collection?.name || 'this collection';
-      if (isInCollection(activeCollectionId, itemId)) {
-        removeFromCollection(activeCollectionId, itemId);
+      if (isInCollection(bookmarkTargetId, itemId)) {
+        removeFromCollection(bookmarkTargetId, itemId);
         refreshLocal();
-        fetchBookmarks();
         return { message: `Removed from ${collectionName}` };
       }
-      addToCollection(activeCollectionId, {
+      addToCollection(bookmarkTargetId, {
         subtitleId: subtitleData.subtitleId,
         videoUrl: subtitleData.videoUrl,
         startTime: subtitleData.startTime,
@@ -403,7 +469,7 @@ export default function Bookmarks(props: BookmarksPageProps) {
       refreshLocal();
       return { message: `Saved to ${collectionName}` };
     },
-    [activeCollectionId, refreshLocal, fetchBookmarks]
+    [bookmarkTargetId, refreshLocal]
   );
 
   const handlePickCollection = useCallback(
@@ -425,14 +491,13 @@ export default function Bookmarks(props: BookmarksPageProps) {
         });
       }
       refreshLocal();
-      fetchBookmarks();
       return {
         message: currentMembership.has(collection.id)
           ? `Saved to ${collection.name}`
           : `Removed from ${collection.name}`,
       };
     },
-    [items, refreshLocal, fetchBookmarks]
+    [items, refreshLocal]
   );
 
   const handleCreateCollection = useCallback(
@@ -451,8 +516,8 @@ export default function Bookmarks(props: BookmarksPageProps) {
 
   const bookmarkedIdsByVideoUrl = useMemo(() => {
     const map = new Map<string, Set<string>>();
-    if (!activeCollection) return map;
-    for (const id of activeCollection.bookmarkIds) {
+    if (!bookmarkTarget) return map;
+    for (const id of bookmarkTarget.bookmarkIds) {
       const it = items[id];
       if (!it) continue;
       const set = map.get(it.videoUrl) || new Set<string>();
@@ -460,7 +525,7 @@ export default function Bookmarks(props: BookmarksPageProps) {
       map.set(it.videoUrl, set);
     }
     return map;
-  }, [activeCollection, items]);
+  }, [bookmarkTarget, items]);
 
   const bookmarkedCollectionIdsByItemId = useMemo(() => {
     const map = new Map<string, Set<string>>();
@@ -479,8 +544,11 @@ export default function Bookmarks(props: BookmarksPageProps) {
   return (
     <Box>
       <Head>
-        <title>Library of Ladev - Bookmarks</title>
-        <meta name="description" content="Bookmarked transcripts." />
+        <title>{`Library of Ladev - ${isHistoryView ? 'History' : 'Bookmarks'}`}</title>
+        <meta
+          name="description"
+          content={isHistoryView ? 'Recently viewed transcripts.' : 'Bookmarked transcripts.'}
+        />
       </Head>
       {props.fatalError ? (
         <Alert
@@ -535,13 +603,31 @@ export default function Bookmarks(props: BookmarksPageProps) {
             flexWrap="wrap"
           >
             <FormControl size="small" sx={{ minWidth: 200 }}>
-              <InputLabel id="collection-select-label">Collection</InputLabel>
+              <InputLabel id="collection-select-label">View</InputLabel>
               <Select
                 labelId="collection-select-label"
-                label="Collection"
+                label="View"
                 value={activeCollectionId || ''}
                 onChange={(e) => handleSelectCollection(e.target.value)}
               >
+                <MenuItem value={HISTORY_VIEW_ID}>
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      width: '100%',
+                      gap: 1,
+                    }}
+                  >
+                    <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <HistoryIcon fontSize="small" />
+                      History
+                    </Box>
+                    <Chip size="small" label={historyItems.length} />
+                  </Box>
+                </MenuItem>
+                <ListSubheader>Collections</ListSubheader>
                 {collections.map((c) => (
                   <MenuItem key={c.id} value={c.id}>
                     <Box
@@ -568,74 +654,101 @@ export default function Bookmarks(props: BookmarksPageProps) {
                 value={sort}
                 onChange={handleSortChange}
               >
-                <MenuItem value="recency">Last modified</MenuItem>
+                <MenuItem value="recency">
+                  {isHistoryView ? 'Last viewed' : 'Last modified'}
+                </MenuItem>
                 <MenuItem value="dateDesc">Video date (newest)</MenuItem>
                 <MenuItem value="dateAsc">Video date (oldest)</MenuItem>
               </Select>
             </FormControl>
-            <Stack direction="row" spacing={1} flexWrap="wrap">
-              <Button
-                size="small"
-                onClick={() => {
-                  setCreateValue('');
-                  setCreateOpen(true);
-                }}
-              >
-                New
-              </Button>
-              <Button
-                size="small"
-                disabled={!activeCollection}
-                onClick={() => {
-                  setRenameValue(activeCollection?.name || '');
-                  setRenameOpen(true);
-                }}
-              >
-                Rename
-              </Button>
-              <Button
-                size="small"
-                color="error"
-                disabled={!activeCollection}
-                onClick={() => setDeleteOpen(true)}
-              >
-                Delete
-              </Button>
-              <Divider orientation="vertical" flexItem />
-              <Tooltip title="Import a collection. Accepts both export and backup formats.">
-                <Button size="small" component="label">
-                  Import
-                  <input
-                    type="file"
-                    accept=".json,application/json"
-                    hidden
-                    onChange={handleImport}
+            {isHistoryView ? (
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                <Tooltip describeChild title="Clicked subtitles are saved in this browser only.">
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        size="small"
+                        checked={!historyPaused}
+                        onChange={handleToggleHistoryPaused}
+                      />
+                    }
+                    label="Record history"
                   />
+                </Tooltip>
+                <Button
+                  size="small"
+                  color="error"
+                  disabled={historyItems.length === 0}
+                  onClick={() => setClearHistoryOpen(true)}
+                >
+                  Clear
                 </Button>
-              </Tooltip>
-              <Tooltip title="Export as shareable IDs.">
-                <span>
-                  <Button
-                    size="small"
-                    disabled={!activeCollection || subtitleIds.length === 0}
-                    onClick={handleLeanExport}
-                  >
-                    Export
+              </Stack>
+            ) : (
+              <Stack direction="row" spacing={1} flexWrap="wrap">
+                <Button
+                  size="small"
+                  onClick={() => {
+                    setCreateValue('');
+                    setCreateOpen(true);
+                  }}
+                >
+                  New
+                </Button>
+                <Button
+                  size="small"
+                  disabled={!activeCollection}
+                  onClick={() => {
+                    setRenameValue(activeCollection?.name || '');
+                    setRenameOpen(true);
+                  }}
+                >
+                  Rename
+                </Button>
+                <Button
+                  size="small"
+                  color="error"
+                  disabled={!activeCollection}
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  Delete
+                </Button>
+                <Divider orientation="vertical" flexItem />
+                <Tooltip title="Import a collection. Accepts both export and backup formats.">
+                  <Button size="small" component="label">
+                    Import
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      hidden
+                      onChange={handleImport}
+                    />
                   </Button>
-                </span>
-              </Tooltip>
-              <Tooltip title="Export as full JSON.">
-                <span>
-                  <Button
-                    size="small"
-                    disabled={!activeCollection || subtitleIds.length === 0}
-                    onClick={handleBackup}
-                  >
-                    Back up
-                  </Button>
-                </span>
-              </Tooltip>
-            </Stack>
+                </Tooltip>
+                <Tooltip title="Export as shareable IDs.">
+                  <span>
+                    <Button
+                      size="small"
+                      disabled={!activeCollection || subtitleIds.length === 0}
+                      onClick={handleLeanExport}
+                    >
+                      Export
+                    </Button>
+                  </span>
+                </Tooltip>
+                <Tooltip title="Export as full JSON.">
+                  <span>
+                    <Button
+                      size="small"
+                      disabled={!activeCollection || subtitleIds.length === 0}
+                      onClick={handleBackup}
+                    >
+                      Back up
+                    </Button>
+                  </span>
+                </Tooltip>
+              </Stack>
+            )}
           </Stack>
         </Paper>
       )}
@@ -755,6 +868,7 @@ export default function Bookmarks(props: BookmarksPageProps) {
       <Paper elevation={1}>
         <SearchList
           bookmarksMode={true}
+          historyMode={isHistoryView}
           searchResult={isBackupView ? backupView.searchResult : props.searchResult || []}
           text=""
           onFetchMoreResults={noOp}
@@ -769,7 +883,7 @@ export default function Bookmarks(props: BookmarksPageProps) {
           setSyncSubtitles={setSyncSubtitles}
           tags={props.tags}
           collections={isBackupView ? [] : collections}
-          lastUsedCollectionName={isBackupView ? undefined : activeCollection?.name}
+          lastUsedCollectionName={isBackupView ? undefined : bookmarkTarget?.name}
           bookmarkedIdsByVideoUrl={isBackupView ? new Map() : bookmarkedIdsByVideoUrl}
           bookmarkedCollectionIdsByItemId={
             isBackupView ? new Map() : bookmarkedCollectionIdsByItemId
@@ -848,6 +962,21 @@ export default function Bookmarks(props: BookmarksPageProps) {
           <Button onClick={() => setDeleteOpen(false)}>Cancel</Button>
           <Button color="error" onClick={handleDelete}>
             Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={clearHistoryOpen} onClose={() => setClearHistoryOpen(false)}>
+        <DialogTitle>Clear history?</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Remove all {historyItems.length} viewed subtitles? Bookmarks are not affected.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setClearHistoryOpen(false)}>Cancel</Button>
+          <Button color="error" onClick={handleClearHistory}>
+            Clear
           </Button>
         </DialogActions>
       </Dialog>

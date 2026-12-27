@@ -17,7 +17,7 @@ import type { SubtitleWithVideo, Video } from '@/types';
 export interface SubtitleListItemRowProps {
   video: Video | null | undefined;
   activeIndex: number;
-  handleClickSubtitle: (startTime: number) => void;
+  handleClickSubtitle: (subtitle: SubtitleWithVideo) => void;
   handleClickCopy: (event: React.MouseEvent<HTMLElement>, text: string) => void;
   handleClickMobileSubtitleOption: (
     event: React.MouseEvent<HTMLElement>,
@@ -86,7 +86,7 @@ const SubtitleListItem = memo(function SubtitleListItem(
           : baseStyles
       }
     >
-      <ListItemButton onClick={() => handleClickSubtitle(startTime)} sx={{ flex: 1 }}>
+      <ListItemButton onClick={() => handleClickSubtitle(subtitleData)} sx={{ flex: 1 }}>
         <ListItemText primary={primaryText} secondary={`Timestamp: ${timestamp}`} />
       </ListItemButton>
       <Box

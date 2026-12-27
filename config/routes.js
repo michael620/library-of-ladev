@@ -24,6 +24,8 @@ module.exports.routes = {
   'POST /search': 'sections/search',
   'GET /bookmarks': 'sections/bookmarks',
   'POST /bookmarks': 'sections/bookmarks',
+  'GET /history': 'sections/bookmarks',
+  'POST /history': 'sections/bookmarks',
   'POST /api/bookmarks/fallback': 'api/bookmarks-fallback',
   'POST /api/bookmarks/backup': 'api/bookmarks-backup',
   'GET /api/search': 'api/search',

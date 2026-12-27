@@ -517,6 +517,7 @@ function quoteFilterValue(value) {
 }
 
 function dateValue(start, end) {
+  if (start && start === end) return start;
   if (start && end) return `${start}..${end}`;
   return start ? `>=${start}` : `<=${end}`;
 }

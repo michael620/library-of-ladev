@@ -1,7 +1,8 @@
-import { useTheme } from '@mui/material/styles';
 import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
 import Chip from '@mui/material/Chip';
+import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
+import { chipIconSx } from '@/components/FilterChipRow';
 import type { TagsMap } from '@/types';
 
 export interface CustomAutocompleteProps {
@@ -13,7 +14,6 @@ export interface CustomAutocompleteProps {
 }
 
 const CustomAutocomplete = (props: CustomAutocompleteProps) => {
-  const theme = useTheme();
   const { value, setValue, label } = props;
   return (
     <Autocomplete
@@ -42,12 +42,11 @@ const CustomAutocomplete = (props: CustomAutocompleteProps) => {
             <Chip
               {...getTagProps({ index })}
               key={option}
+              icon={<LocalOfferOutlinedIcon />}
               label={option}
-              sx={
-                descriptor
-                  ? { backgroundColor: theme.palette[descriptor.color][theme.palette.mode] }
-                  : undefined
-              }
+              size="small"
+              color={descriptor?.color}
+              sx={chipIconSx(false)}
             />
           );
         })

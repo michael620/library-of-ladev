@@ -1,11 +1,10 @@
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Typography from '@mui/material/Typography';
-import { useTheme } from '@mui/material/styles';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import { OpLabel, opLabelSx } from '@/components/SearchQueryInput';
-import { filterChipSx } from '@/components/FilterChipRow';
+import { FilterChipView } from '@/components/FilterChipRow';
 import { astToModel, filtersToChips, parseQuery, searchModeOf } from '@/utils/structuredSearch';
 import type { SearchParams, TagsMap } from '@/types';
 
@@ -20,7 +19,6 @@ export interface QueryChipsProps {
  */
 export default function QueryChips(props: QueryChipsProps) {
   const { params, tags, compact } = props;
-  const theme = useTheme();
   const mode = searchModeOf(params?.isFullTextSearch);
   const parsed = parseQuery(params?.text ?? '', { mode });
   const model = parsed.error ? null : astToModel(parsed.ast, { mode });
@@ -71,12 +69,7 @@ export default function QueryChips(props: QueryChipsProps) {
       {filterChips.length ? (
         <Box display="flex" flexWrap="wrap" sx={{ gap: 0.5 }}>
           {filterChips.map((chip) => (
-            <Chip
-              key={chip.key}
-              label={chip.label}
-              size="small"
-              sx={filterChipSx(theme, tags, chip)}
-            />
+            <FilterChipView key={chip.key} chip={chip} tags={tags} />
           ))}
         </Box>
       ) : null}
