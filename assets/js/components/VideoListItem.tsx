@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
@@ -23,7 +23,8 @@ import Chip from '@mui/material/Chip';
 import Alert from '@mui/material/Alert';
 import Link from '@mui/material/Link';
 import YouTube from 'react-youtube';
-import type { Video, TagsMap, YouTubePlayer } from '@/types';
+import type { Video, TagsMap, SubtitleWithVideo, YouTubePlayer } from '@/types';
+import MatchTimeline from './MatchTimeline';
 import { DISCORD_URL } from '../../../shared/constants';
 
 export interface VideoListItemProps {
@@ -48,6 +49,8 @@ export interface VideoListItemProps {
   sources?: Video[];
   onClickTag?: (tag: string, exclude: boolean) => void;
   onClickDate?: (date: string, onOrBefore: boolean) => void;
+  showTimeline?: boolean;
+  onSeekSubtitle?: (subtitle: SubtitleWithVideo) => void;
 }
 
 const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
@@ -69,6 +72,8 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
     sources,
     onClickTag,
     onClickDate,
+    showTimeline,
+    onSeekSubtitle,
   } = props;
   const { url, title, date, total, subtitles } = video;
   const ref = useRef<HTMLDivElement | null>(null);
@@ -76,6 +81,7 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
   const prevTheatreRef = useRef<boolean | null>(null);
   const [playerReady, setPlayerReady] = useState<boolean>(false);
   const [unavailable, setUnavailable] = useState<number | null>(null);
+  const [player, setPlayer] = useState<YouTubePlayer | null>(null);
   const isOpen = open === url;
   const effectiveTheatre = !!theatreMode && !isMobile;
   const theme = useTheme();
@@ -85,8 +91,16 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
     } else {
       setPlayerReady(false);
       setUnavailable(null);
+      setPlayer(null);
     }
   }, [isOpen, setHostEl]);
+  const handleReady = useCallback(
+    (event: { target: YouTubePlayer }) => {
+      _onReady(event);
+      setPlayer(event.target);
+    },
+    [_onReady]
+  );
   useEffect(() => {
     setUnavailable(null);
   }, [url]);
@@ -406,7 +420,7 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
                         autoplay: 0,
                       },
                     }}
-                    onReady={_onReady}
+                    onReady={handleReady}
                     onError={(e: { data: number }) => {
                       if ([100, 101, 150].includes(e.data)) {
                         setUnavailable(e.data);
@@ -415,6 +429,16 @@ const VideoListItem = memo(function VideoListItem(props: VideoListItemProps) {
                   />
                 ) : null}
               </Box>
+              {showTimeline && player && onSeekSubtitle && !video.matches && previewSubtitles ? (
+                <Box sx={effectiveTheatre ? undefined : { maxWidth: 640 }}>
+                  <MatchTimeline
+                    subtitles={previewSubtitles}
+                    videoUrl={url}
+                    player={player}
+                    onSeek={onSeekSubtitle}
+                  />
+                </Box>
+              ) : null}
             </Box>
             <Box
               ref={ref}

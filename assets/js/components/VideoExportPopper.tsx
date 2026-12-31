@@ -24,6 +24,8 @@ import type { Dayjs } from 'dayjs';
 import { dayJsToSeconds, formatSeconds, timeStrToDayJs } from '../../../shared/constants';
 import type { LiveCurrentVideo, Video, YouTubePlayer } from '@/types';
 import SourceToggle from './SourceToggle';
+import NumberSettingField from './NumberSettingField';
+import { SEEK_SECONDS, SPEED_STEP } from '@/utils/playerShortcuts';
 
 export interface VideoExportPopperProps {
   anchorEl: HTMLElement | null;
@@ -38,6 +40,8 @@ export interface VideoExportPopperProps {
   isMobile: boolean;
   theatreMode: boolean;
   toggleTheatreMode: () => void;
+  showTimeline: boolean;
+  toggleShowTimeline: () => void;
   syncSubtitles: boolean;
   setSyncSubtitles?: (next: boolean) => void;
   sources?: Video[];
@@ -58,6 +62,8 @@ export default function VideoExportPopper(props: VideoExportPopperProps) {
     isMobile,
     theatreMode,
     toggleTheatreMode,
+    showTimeline,
+    toggleShowTimeline,
     syncSubtitles,
     setSyncSubtitles,
     sources,
@@ -169,11 +175,39 @@ export default function VideoExportPopper(props: VideoExportPopperProps) {
                 ) : null}
                 <FormControlLabel
                   control={<Switch />}
+                  checked={showTimeline}
+                  label={'Show timeline bar'}
+                  onChange={toggleShowTimeline}
+                />
+                <FormControlLabel
+                  control={<Switch />}
                   checked={!!syncSubtitles}
                   label={'Auto-scroll to active subtitle'}
                   onChange={handleToggleSyncSubtitles}
                 />
               </Box>
+              {!isMobile ? (
+                <>
+                  <Divider />
+                  <Box display="flex" flexDirection="column" sx={{ gap: 1.5 }}>
+                    <Typography component="span" variant="subtitle2">
+                      Keyboard shortcuts
+                    </Typography>
+                    <Box display="flex" flexDirection="column" sx={{ gap: 1 }}>
+                      <NumberSettingField
+                        setting={SEEK_SECONDS}
+                        label="Seek step size (J / L)"
+                        unit="s"
+                      />
+                      <NumberSettingField
+                        setting={SPEED_STEP}
+                        label="Playback speed step size (< / >)"
+                        unit="×"
+                      />
+                    </Box>
+                  </Box>
+                </>
+              ) : null}
               <Divider />
               <Box
                 display="flex"

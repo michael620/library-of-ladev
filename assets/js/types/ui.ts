@@ -22,5 +22,10 @@ export type BookmarksSort = 'recency' | 'dateAsc' | 'dateDesc';
 export interface YouTubePlayer {
   getCurrentTime: () => number;
   getDuration: () => number;
-  seekTo: (seconds: number) => void;
+  seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
+  playVideo: () => void;
+  pauseVideo: () => void;
+  getPlayerState: () => number;
+  getPlaybackRate: () => number;
+  setPlaybackRate: (rate: number) => void;
 }

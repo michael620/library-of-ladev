@@ -25,6 +25,19 @@ import type {
 } from '@/types';
 import type { Collection } from '@/utils/bookmarks';
 import { recordHistory } from '@/utils/history';
+import {
+  FRAME_SECONDS,
+  SEEK_SECONDS,
+  SPEED_STEP,
+  getSetting,
+  isShortcutBlocked,
+  stepRate,
+} from '@/utils/playerShortcuts';
+
+const PLAYER_PLAYING = 1;
+const PLAYER_PAUSED = 2;
+const SEEK_GRACE_MS = 250;
+const SEEK_MAX_MS = 10_000;
 
 /**
  * Snackbar payload returned from the page-level bookmark handlers.
@@ -96,6 +109,24 @@ export default function SearchList(props: SearchListProps) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
   const [currentTime, setCurrentTime] = useState<number | null>(null);
+  const [revealToken, setRevealToken] = useState(0);
+  const lastSeekRef = useRef<{ time: number; at: number } | null>(null);
+  const seekPlayer = useCallback((p: YouTubePlayer, time: number) => {
+    p.seekTo(time, true);
+    lastSeekRef.current = { time, at: Date.now() };
+  }, []);
+  const playerTime = useCallback((p: YouTubePlayer) => {
+    const last = lastSeekRef.current;
+    if (last) {
+      const age = Date.now() - last.at;
+      const state = p.getPlayerState();
+      // SEEK_GRACE_MS used to account for delay from YouTube player state
+      const settled = (state === PLAYER_PLAYING || state === PLAYER_PAUSED) && age > SEEK_GRACE_MS;
+      if (!settled && age < SEEK_MAX_MS) return last.time;
+      lastSeekRef.current = null;
+    }
+    return p.getCurrentTime();
+  }, []);
   const [videoOptionsAnchorEl, setVideoOptionsAnchorEl] = useState<HTMLElement | null>(null);
   const [mobileOptionsAnchorEl, setMobileOptionsAnchorEl] = useState<HTMLElement | null>(null);
   const [hostEl, setHostEl] = useState<HTMLElement | null>(null);
@@ -113,6 +144,16 @@ export default function SearchList(props: SearchListProps) {
   const [theatreMode, setTheatreMode] = useState<boolean>(() => {
     return localStorage.getItem('settings-theatreMode') === 'true';
   });
+
+  const [showTimeline, setShowTimeline] = useState<boolean>(
+    () => localStorage.getItem('settings-showTimeline') === 'true'
+  );
+  const toggleShowTimeline = useCallback(() => {
+    setShowTimeline((prev) => {
+      localStorage.setItem('settings-showTimeline', String(!prev));
+      return !prev;
+    });
+  }, []);
 
   const toggleTheatreMode = useCallback(() => {
     setTheatreMode((prev) => {
@@ -176,10 +217,11 @@ export default function SearchList(props: SearchListProps) {
   const { historyMode } = props;
   const handleClickSubtitle = useCallback(
     (subtitle: SubtitleWithVideo) => {
-      player.current?.seekTo(subtitle.startTime);
+      if (player.current) seekPlayer(player.current, subtitle.startTime);
+      setCurrentTime(subtitle.startTime);
       if (!historyMode) recordHistory(subtitle);
     },
-    [historyMode]
+    [historyMode, seekPlayer]
   );
 
   const showSnackbar = useCallback((message: string) => {
@@ -249,8 +291,7 @@ export default function SearchList(props: SearchListProps) {
     let interval: ReturnType<typeof setInterval> | undefined;
     if (syncSubtitles && player.current) {
       interval = setInterval(() => {
-        const t = player.current?.getCurrentTime();
-        if (t !== undefined) setCurrentTime(Math.floor(t));
+        if (player.current) setCurrentTime(Math.floor(playerTime(player.current)));
       }, 1000);
     } else {
       setCurrentTime(null);
@@ -265,7 +306,6 @@ export default function SearchList(props: SearchListProps) {
   }, []);
 
   let searchResultText: string;
-  // Search results list every source of a stream: count streams (groups), not rows.
   const streamCount = new Set(props.searchResult?.map((v) => v.groupId ?? v.url)).size;
   if (props.bookmarksMode) {
     const count = props.searchResult?.length || 0;
@@ -297,6 +337,107 @@ export default function SearchList(props: SearchListProps) {
       setCurrentVideo(null);
     }
   }, [currentVideo, liveCurrentVideo]);
+
+  useEffect(() => {
+    if (!open) player.current = null;
+    lastSeekRef.current = null;
+    setCurrentTime(null);
+  }, [open]);
+
+  const { fetchSubtitles, text: searchText, bookmarksMode } = props;
+  useEffect(() => {
+    if (!liveCurrentVideo || bookmarksMode || !searchText) return;
+    const { video, i } = liveCurrentVideo;
+    if (
+      video.subtitles &&
+      !video.matches &&
+      !video.noMoreSubtitlesToFetch &&
+      video.subtitles.length < Number(video.total)
+    ) {
+      fetchSubtitles(i, video.url);
+    }
+  }, [liveCurrentVideo?.video.url]);
+
+  const seekAndReveal = useCallback(
+    (subtitle: SubtitleWithVideo) => {
+      handleClickSubtitle(subtitle);
+      setRevealToken((n) => n + 1);
+    },
+    [handleClickSubtitle]
+  );
+
+  useEffect(() => {
+    if (!liveCurrentVideo) return;
+    const video = liveCurrentVideo.video;
+    const lines = video.matchedSubtitles ?? video.subtitles ?? [];
+
+    const seekBy = (p: YouTubePlayer, seconds: number) =>
+      seekPlayer(p, Math.max(0, playerTime(p) + seconds));
+
+    const jumpToMatch = (p: YouTubePlayer, forward: boolean) => {
+      const t = playerTime(p);
+      const target = forward
+        ? lines.find((s) => s.startTime > t + 0.5)
+        : [...lines].reverse().find((s) => s.startTime < t - 3);
+      if (!target) {
+        showSnackbar(forward ? 'No later match' : 'No earlier match');
+        return;
+      }
+      seekAndReveal({
+        subtitleId: target.subtitleId,
+        videoUrl: video.url,
+        startTime: target.startTime,
+        text: target.text,
+        timestamp: target.timestamp,
+      });
+    };
+
+    const stepFrame = (p: YouTubePlayer, forward: boolean) => {
+      p.pauseVideo();
+      seekBy(p, forward ? FRAME_SECONDS : -FRAME_SECONDS);
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const p = player.current;
+      if (!p || isShortcutBlocked(event)) return;
+      switch (event.key.toLowerCase()) {
+        case 'k':
+          if (p.getPlayerState() === 1) p.pauseVideo();
+          else p.playVideo();
+          break;
+        case 'j':
+          seekBy(p, -getSetting(SEEK_SECONDS));
+          break;
+        case 'l':
+          seekBy(p, getSetting(SEEK_SECONDS));
+          break;
+        case ',':
+          stepFrame(p, false);
+          break;
+        case '.':
+          stepFrame(p, true);
+          break;
+        case '<':
+        case '>': {
+          const rate = stepRate(p.getPlaybackRate(), getSetting(SPEED_STEP), event.key === '>');
+          p.setPlaybackRate(rate);
+          showSnackbar(`Speed ${rate}×`);
+          break;
+        }
+        case '[':
+          jumpToMatch(p, false);
+          break;
+        case ']':
+          jumpToMatch(p, true);
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [liveCurrentVideo, seekAndReveal, showSnackbar, seekPlayer, playerTime]);
 
   const currentVideoBookmarkedIds = useMemo(() => {
     if (!liveCurrentVideo || !bookmarkedIdsByVideoUrl) return new Set<string>();
@@ -356,6 +497,8 @@ export default function SearchList(props: SearchListProps) {
                     onClickEdit: props.onClickEdit,
                     onClickTag: props.onClickTag,
                     onClickDate: props.onClickDate,
+                    showTimeline: showTimeline && (!!props.text || !!props.bookmarksMode),
+                    onSeekSubtitle: seekAndReveal,
                   }}
                 />
               );
@@ -387,6 +530,8 @@ export default function SearchList(props: SearchListProps) {
                     onClickEdit: props.onClickEdit,
                     onClickTag: props.onClickTag,
                     onClickDate: props.onClickDate,
+                    showTimeline: showTimeline && (!!props.text || !!props.bookmarksMode),
+                    onSeekSubtitle: seekAndReveal,
                     sources: group.sources as Video[],
                   }}
                 />
@@ -424,6 +569,8 @@ export default function SearchList(props: SearchListProps) {
         isMobile={isMobile}
         theatreMode={theatreMode}
         toggleTheatreMode={toggleTheatreMode}
+        showTimeline={showTimeline}
+        toggleShowTimeline={toggleShowTimeline}
         syncSubtitles={syncSubtitles}
         setSyncSubtitles={setSyncSubtitles}
         sources={openGroup?.sources}
@@ -464,6 +611,8 @@ export default function SearchList(props: SearchListProps) {
           handleClickSubtitle,
           handleClickCopy,
           currentTime,
+          autoScroll: syncSubtitles,
+          revealToken,
           onFetchMoreSubtitles: props.onFetchMoreSubtitles,
           i: liveCurrentVideo?.i,
           isLoadingSubtitle,

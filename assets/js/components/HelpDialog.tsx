@@ -78,7 +78,13 @@ function Code({ children }: { children: ReactNode }) {
   );
 }
 
-function SyntaxTable({ children }: { children: ReactNode }) {
+function SyntaxTable({
+  children,
+  headers = ['Example', 'Meaning'],
+}: {
+  children: ReactNode;
+  headers?: [string, string];
+}) {
   const header = { display: { xs: 'none', sm: 'block' }, color: 'text.secondary' };
   return (
     <Box
@@ -92,10 +98,10 @@ function SyntaxTable({ children }: { children: ReactNode }) {
       }}
     >
       <Typography variant="caption" sx={header}>
-        Example
+        {headers[0]}
       </Typography>
       <Typography variant="caption" sx={header}>
-        Meaning
+        {headers[1]}
       </Typography>
       {children}
     </Box>
@@ -219,6 +225,22 @@ export default function HelpDialog({ open, onClose }: HelpDialogProps) {
           Text Search first to find the video, then search for the sentence with default search to
           locate the timestamp.
         </Typography>
+        <Typography variant="body1">
+          <br />
+        </Typography>
+        <Typography variant="h6">Keyboard shortcuts</Typography>
+        <Typography variant="body1">
+          These shortcuts work while a YouTube player is open, except when the player or a text box is focused.
+        </Typography>
+        <SyntaxTable headers={['Key', 'Action']}>
+          <SyntaxRow literal="K">Play/pause</SyntaxRow>
+          <SyntaxRow literal="J  L">Seek back/forward (5 seconds by default)</SyntaxRow>
+          <SyntaxRow literal=",  .">Seek back/forward one frame (pauses the video)</SyntaxRow>
+          <SyntaxRow literal="<  >">
+            Set playback speed slower/faster (0.25 intervals by default)
+          </SyntaxRow>
+          <SyntaxRow literal="[  ]">Jump to previous/next matched subtitle</SyntaxRow>
+        </SyntaxTable>
       </DialogContent>
       <DialogActions>
         <Button size="small" onClick={onClose}>

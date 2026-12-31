@@ -2,6 +2,7 @@ import {
   memo,
   useEffect,
   useMemo,
+  useRef,
   type MutableRefObject,
   type CSSProperties,
   type ReactElement,
@@ -36,6 +37,8 @@ export interface SubtitleListProps {
   i: number | undefined;
   handleClickSubtitle: (subtitle: SubtitleWithVideo) => void;
   currentTime: number | null;
+  autoScroll: boolean;
+  revealToken: number;
   handleClickCopy: (event: React.MouseEvent<HTMLElement>, text: string) => void;
   isLoadingSubtitle: boolean;
   hostEl: HTMLElement | null;
@@ -59,6 +62,8 @@ const SubtitleList = memo(function SubtitleList(props: SubtitleListProps) {
     i,
     handleClickSubtitle,
     currentTime,
+    autoScroll,
+    revealToken,
     handleClickCopy,
     isLoadingSubtitle,
     hostEl,
@@ -81,11 +86,14 @@ const SubtitleList = memo(function SubtitleList(props: SubtitleListProps) {
       return currentTime >= s.startTime && currentTime < (next ? next.startTime : Infinity);
     });
   }, [currentTime, video?.subtitles]);
+  const revealedTokenRef = useRef(revealToken);
   useEffect(() => {
-    if (activeIndex >= 0 && subtitleContainerRef.current) {
+    const reveal = revealToken !== revealedTokenRef.current;
+    revealedTokenRef.current = revealToken;
+    if (activeIndex >= 0 && (autoScroll || reveal) && subtitleContainerRef.current) {
       subtitleContainerRef.current.scrollToRow({ align: 'start', index: activeIndex });
     }
-  }, [activeIndex]);
+  }, [activeIndex, revealToken]);
   if (!hostEl || !video) return null;
   return createPortal(
     <>
